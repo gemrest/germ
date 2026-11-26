@@ -1,5 +1,7 @@
 use {super::safe_link_target, crate::ast::Node, std::fmt::Write};
 
+const BACKSLASH_ESCAPED_CHARACTERS: &str = r"\`*_[]<>&|~!#+-=.)";
+
 fn push_escaped_text(markdown: &mut String, text: &str) {
   for (byte_index, character) in text.char_indices() {
     if character == ' ' && (byte_index == 0 || byte_index + 1 == text.len()) {
@@ -14,27 +16,7 @@ fn push_escaped_text(markdown: &mut String, text: &str) {
       continue;
     }
 
-    if matches!(
-      character,
-      '\\'
-        | '`'
-        | '*'
-        | '_'
-        | '['
-        | ']'
-        | '<'
-        | '>'
-        | '&'
-        | '|'
-        | '~'
-        | '!'
-        | '#'
-        | '+'
-        | '-'
-        | '='
-        | '.'
-        | ')'
-    ) {
+    if BACKSLASH_ESCAPED_CHARACTERS.contains(character) {
       markdown.push('\\');
     }
 
