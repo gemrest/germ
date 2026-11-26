@@ -9,7 +9,6 @@
   clippy::nursery,
   clippy::pedantic
 )]
-#![recursion_limit = "128"]
 
 #[cfg(feature = "ast")] pub mod ast;
 
