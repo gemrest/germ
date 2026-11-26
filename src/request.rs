@@ -46,6 +46,10 @@ impl Default for RequestOptions {
   fn default() -> Self { Self::with_roots(default_root_certificates()) }
 }
 
+pub(crate) fn timeout_error() -> std::io::Error {
+  std::io::Error::new(std::io::ErrorKind::TimedOut, "Gemini request timed out")
+}
+
 pub(crate) fn request_line(url: &url::Url) -> anyhow::Result<String> {
   if url.scheme() == "gemini" {
     anyhow::ensure!(

@@ -1,6 +1,6 @@
 use {
   crate::request::{
-    DEFAULT_GEMINI_PORT, RequestOptions, Response, request_line,
+    DEFAULT_GEMINI_PORT, RequestOptions, Response, request_line, timeout_error,
     trust::{CertificateStore, check_tofu, client_config, tofu_client_config},
   },
   std::{
@@ -45,10 +45,6 @@ fn remaining_time(deadline: Instant) -> io::Result<Duration> {
     .checked_duration_since(Instant::now())
     .filter(|duration| !duration.is_zero())
     .ok_or_else(timeout_error)
-}
-
-fn timeout_error() -> io::Error {
-  io::Error::new(io::ErrorKind::TimedOut, "Gemini request timed out")
 }
 
 fn normalize_timeout(error: io::Error) -> io::Error {

@@ -1,6 +1,6 @@
 use {
   crate::request::{
-    DEFAULT_GEMINI_PORT, RequestOptions, Response, request_line,
+    DEFAULT_GEMINI_PORT, RequestOptions, Response, request_line, timeout_error,
     trust::{CertificateStore, check_tofu, client_config, tofu_client_config},
   },
   std::sync::Arc,
@@ -151,5 +151,5 @@ async fn request_with_config(
     Response::parse(&response_bytes, cipher_suite)
   })
   .await
-  .map_err(|_| anyhow::anyhow!("Gemini request timed out"))?
+  .map_err(|_| timeout_error())?
 }
