@@ -25,16 +25,11 @@ impl Ast {
   /// ```
   #[must_use]
   pub fn from_string(value: impl AsRef<str>) -> Self {
-    Self::parse(value.as_ref())
-  }
-
-  fn parse(source: &str) -> Self {
+    let source = value.as_ref();
     let mut line_ending = None;
     let mut nodes = Vec::new();
     let mut list_items = Vec::new();
-    let mut preformatted_alt_text: Option<String> = None;
-    let mut preformatted_lines = Vec::new();
-    let mut unclosed_preformatted = false;
+    let mut open_preformatted = None;
 
     for line_with_ending in source.split_inclusive('\n') {
       let line = if let Some(line) = line_with_ending.strip_suffix("\r\n") {
@@ -49,26 +44,16 @@ impl Ast {
         line_with_ending
       };
 
-      if preformatted_alt_text.is_some() {
+      if let Some(Node::PreformattedText { text, .. }) = &mut open_preformatted
+      {
         if line.starts_with("```") {
-          let alt_text = preformatted_alt_text.take().unwrap();
-          let text = if preformatted_lines.is_empty() {
-            String::new()
-          } else {
-            let mut text = preformatted_lines.join(line_ending.unwrap_or("\n"));
-
-            text.push_str(line_ending.unwrap_or("\n"));
-
-            text
-          };
-
-          nodes.push(Node::PreformattedText {
-            alt_text: (!alt_text.is_empty()).then_some(alt_text),
-            text,
-          });
-          preformatted_lines.clear();
+          nodes.extend(open_preformatted.take());
         } else {
-          preformatted_lines.push(line);
+          text.push_str(line);
+
+          if line_with_ending.ends_with('\n') {
+            text.push_str(line_ending.unwrap_or("\n"));
+          }
         }
 
         continue;
@@ -77,7 +62,10 @@ impl Ast {
       if let Some(alt_text) = line.strip_prefix("```") {
         flush_list(&mut nodes, &mut list_items);
 
-        preformatted_alt_text = Some(alt_text.to_owned());
+        open_preformatted = Some(Node::PreformattedText {
+          alt_text: (!alt_text.is_empty()).then(|| alt_text.to_owned()),
+          text:     String::new(),
+        });
 
         continue;
       }
@@ -94,25 +82,18 @@ impl Ast {
 
     flush_list(&mut nodes, &mut list_items);
 
-    if let Some(alt_text) = preformatted_alt_text {
-      unclosed_preformatted = true;
+    let unclosed_preformatted = open_preformatted.is_some();
+    let unclosed_preformatted_has_text = matches!(
+      &open_preformatted,
+      Some(Node::PreformattedText { text, .. }) if !text.is_empty()
+    );
 
-      let mut text = preformatted_lines.join(line_ending.unwrap_or("\n"));
-
-      if source.ends_with('\n') && !preformatted_lines.is_empty() {
-        text.push_str(line_ending.unwrap_or("\n"));
-      }
-
-      nodes.push(Node::PreformattedText {
-        alt_text: (!alt_text.is_empty()).then_some(alt_text),
-        text,
-      });
-    }
+    nodes.extend(open_preformatted);
 
     Self {
       inner: nodes,
       append_final_line_ending: source.ends_with('\n')
-        && (!unclosed_preformatted || preformatted_lines.is_empty()),
+        && !unclosed_preformatted_has_text,
       line_ending: line_ending.unwrap_or("\n"),
       unclosed_preformatted,
     }
@@ -160,12 +141,7 @@ impl Ast {
         Node::Text(text) => gemtext.push_str(text),
 
         Node::Link { to, text } => {
-          gemtext.push_str("=>");
-
-          if !to.is_empty() {
-            gemtext.push(' ');
-            gemtext.push_str(to);
-          }
+          push_marked_line(&mut gemtext, "=>", to);
 
           if let Some(text) = text {
             gemtext.push(' ');
@@ -173,14 +149,8 @@ impl Ast {
           }
         }
 
-        Node::Heading { level, text } => {
-          gemtext.push_str(&"#".repeat(*level));
-
-          if !text.is_empty() {
-            gemtext.push(' ');
-            gemtext.push_str(text);
-          }
-        }
+        Node::Heading { level, text } =>
+          push_marked_line(&mut gemtext, &"#".repeat(*level), text),
 
         Node::List(items) => {
           for (item_index, item) in items.iter().enumerate() {
@@ -193,14 +163,7 @@ impl Ast {
           }
         }
 
-        Node::Blockquote(text) => {
-          gemtext.push('>');
-
-          if !text.is_empty() {
-            gemtext.push(' ');
-            gemtext.push_str(text);
-          }
-        }
+        Node::Blockquote(text) => push_marked_line(&mut gemtext, ">", text),
 
         Node::PreformattedText { alt_text, text } => {
           let is_unclosed_last =
@@ -250,6 +213,15 @@ impl Ast {
   /// ```
   #[must_use]
   pub const fn inner(&self) -> &Vec<Node> { &self.inner }
+}
+
+fn push_marked_line(gemtext: &mut String, marker: &str, text: &str) {
+  gemtext.push_str(marker);
+
+  if !text.is_empty() {
+    gemtext.push(' ');
+    gemtext.push_str(text);
+  }
 }
 
 fn flush_list(nodes: &mut Vec<Node>, items: &mut Vec<String>) {
