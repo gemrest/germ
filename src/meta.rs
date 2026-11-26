@@ -62,35 +62,27 @@ impl Display for Meta {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     write!(f, "{}", self.mime)?;
 
-    if !self.parameters.is_empty() {
-      write!(f, "; ")?;
+    let mut sorted_parameters: Vec<_> = self.parameters.iter().collect();
 
-      let mut sorted_parameters: Vec<_> = self.parameters.iter().collect();
+    sorted_parameters.sort_unstable();
 
-      sorted_parameters.sort_by(|left, right| left.0.cmp(right.0));
+    for (key, value) in sorted_parameters {
+      write!(f, "; {key}=")?;
 
-      for (index, (key, value)) in sorted_parameters.iter().enumerate() {
-        if index > 0 {
-          write!(f, "; ")?;
-        }
+      if is_mime_token(value) {
+        write!(f, "{value}")?;
+      } else {
+        write!(f, "\"")?;
 
-        write!(f, "{key}=")?;
-
-        if is_mime_token(value) {
-          write!(f, "{value}")?;
-        } else {
-          write!(f, "\"")?;
-
-          for character in value.chars() {
-            if matches!(character, '"' | '\\') {
-              write!(f, "\\")?;
-            }
-
-            write!(f, "{character}")?;
+        for character in value.chars() {
+          if matches!(character, '"' | '\\') {
+            write!(f, "\\")?;
           }
 
-          write!(f, "\"")?;
+          write!(f, "{character}")?;
         }
+
+        write!(f, "\"")?;
       }
     }
 
