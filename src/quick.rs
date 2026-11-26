@@ -27,33 +27,15 @@ pub fn list_item(text: &(impl ToString + ?Sized)) -> String {
 
 #[must_use]
 pub fn list_items(items: &[&(impl ToString + ?Sized)]) -> String {
-  let mut gemtext = String::new();
-
-  for (index, item) in items.iter().enumerate() {
-    if index > 0 {
-      gemtext.push('\n');
-    }
-
-    gemtext.push_str("* ");
-    gemtext.push_str(&item.to_string());
-  }
-
-  gemtext
+  items.iter().map(|item| list_item(*item)).collect::<Vec<_>>().join("\n")
 }
 
 /// Builds a link line with a URL and an optional label.
 #[must_use]
 pub fn link(url: &(impl ToString + ?Sized), label: Option<&str>) -> String {
-  let mut gemtext = String::from("=> ");
+  let url = url.to_string();
 
-  gemtext.push_str(&url.to_string());
-
-  if let Some(label) = label {
-    gemtext.push(' ');
-    gemtext.push_str(label);
-  }
-
-  gemtext
+  label.map_or_else(|| format!("=> {url}"), |label| format!("=> {url} {label}"))
 }
 
 #[must_use]
