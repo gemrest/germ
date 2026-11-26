@@ -5,9 +5,9 @@
 ///
 /// # Gemtext Resources
 ///
-/// - [Gemtext Documentation](https://gemini.circumlunar.space/docs/gemtext.gmi)
-/// - [Gemtext Cheatsheet](https://gemini.circumlunar.space/docs/cheatsheet.gmi).
-/// - [Gemini Specification](https://gemini.circumlunar.space/docs/specification.gmi).
+/// - [Gemtext Documentation](https://geminiprotocol.net/docs/gemtext.gmi)
+/// - [Gemtext Cheatsheet](https://geminiprotocol.net/docs/cheatsheet.gmi)
+/// - [Gemtext Specification](https://geminiprotocol.net/docs/gemtext-specification.gmi)
 #[derive(Debug, PartialEq, Clone, Eq)]
 pub enum Node {
   /// A text line
@@ -29,24 +29,8 @@ pub enum Node {
   /// ```
   Link {
     /// The location that a link line is pointing to
-    ///
-    /// # Examples
-    ///
-    /// ```gemini
-    /// => /this-is-the-to This is the text
-    ///
-    /// => gemini://to.somewhere.link
-    /// ```
     to:   String,
     /// The text a link line *may* have
-    ///
-    /// # Examples
-    ///
-    /// ```gemini
-    /// => /this-is-the-to This line has text, unlike the next one.
-    ///
-    /// => gemini://to.somewhere.link
-    /// ```
     text: Option<String>,
   },
   /// A heading line
@@ -61,27 +45,9 @@ pub enum Node {
   /// ### This is a sub-sub-heading
   /// ```
   Heading {
-    /// The level of a heading
-    ///
-    /// # Examples
-    ///
-    /// ```gemini
-    /// # This is a level 1 heading
-    ///
-    /// ## This is a level 2 sub-heading
-    ///
-    /// ### This is a level 3 sub-sub-heading
-    /// ```
+    /// The level of a heading, from 1 to 3
     level: usize,
     /// The text of a heading
-    ///
-    /// # Examples
-    ///
-    /// ```gemini
-    /// # This is the headings text
-    ///
-    /// # This is also the headings text
-    /// ```
     text:  String,
   },
   /// A collection of sequential list item lines
@@ -119,35 +85,9 @@ pub enum Node {
   /// \```
   /// ```
   PreformattedText {
-    /// A preformatted blocks alt-text
-    ///
-    /// # Examples
-    ///
-    /// Try to ignore the leading backslash in-front of the triple backticks,
-    /// they are there to not confuse the Markdown engine.
-    ///
-    /// ```gemini
-    /// \```This is the alt-text
-    /// This is the preformatted block
-    ///
-    /// This is the rest of the preformatted block
-    /// \```
-    /// ```
+    /// The alt-text on a preformatted block's opening line, if any
     alt_text: Option<String>,
-    /// A preformatted blocks content
-    ///
-    /// # Examples
-    ///
-    /// Try to ignore the leading backslash in-front of the triple backticks,
-    /// they are there to not confuse the Markdown engine.
-    ///
-    /// ```gemini
-    /// \```This is the alt-text
-    /// This is the preformatted blocks content
-    ///
-    /// This is the rest of the preformatted blocks content
-    /// \```
-    /// ```
+    /// The lines between a preformatted block's opening and closing lines
     text:     String,
   },
   /// An empty line.
