@@ -8,7 +8,7 @@ use {
     crypto::{CryptoProvider, WebPkiSupportedAlgorithms, ring},
     pki_types::{CertificateDer, ServerName, UnixTime},
   },
-  std::{sync::Arc, time::SystemTime},
+  std::{collections::HashMap, hash::BuildHasher, sync::Arc, time::SystemTime},
   x509_cert::der::Decode,
 };
 
@@ -40,6 +40,30 @@ pub trait CertificateStore: Send {
     port: u16,
     certificate: &[u8],
   ) -> anyhow::Result<()>;
+}
+
+/// Keeps certificates in memory, so pins last only as long as the map.
+impl<HashBuilder: BuildHasher + Send> CertificateStore
+  for HashMap<(String, u16), Vec<u8>, HashBuilder>
+{
+  fn load(
+    &mut self,
+    hostname: &str,
+    port: u16,
+  ) -> anyhow::Result<Option<Vec<u8>>> {
+    Ok(self.get(&(hostname.to_owned(), port)).cloned())
+  }
+
+  fn save(
+    &mut self,
+    hostname: &str,
+    port: u16,
+    certificate: &[u8],
+  ) -> anyhow::Result<()> {
+    self.insert((hostname.to_owned(), port), certificate.to_vec());
+
+    Ok(())
+  }
 }
 
 #[derive(Debug)]
@@ -176,7 +200,7 @@ pub fn client_config(roots: RootCertStore) -> Result<ClientConfig, Error> {
 #[cfg(test)]
 mod tests {
   use {
-    super::{CertificateStore, TrustOnFirstUseVerifier, check_tofu},
+    super::{TrustOnFirstUseVerifier, check_tofu},
     rustls::{
       CertificateError, Error,
       client::danger::ServerCertVerifier,
@@ -184,30 +208,6 @@ mod tests {
     },
     std::collections::HashMap,
   };
-
-  #[derive(Default)]
-  struct MemoryCertificates(HashMap<(String, u16), Vec<u8>>);
-
-  impl CertificateStore for MemoryCertificates {
-    fn load(
-      &mut self,
-      hostname: &str,
-      port: u16,
-    ) -> anyhow::Result<Option<Vec<u8>>> {
-      Ok(self.0.get(&(hostname.to_owned(), port)).cloned())
-    }
-
-    fn save(
-      &mut self,
-      hostname: &str,
-      port: u16,
-      certificate: &[u8],
-    ) -> anyhow::Result<()> {
-      self.0.insert((hostname.to_owned(), port), certificate.to_vec());
-
-      Ok(())
-    }
-  }
 
   fn verify_certificate(
     parameters: &rcgen::CertificateParams,
@@ -256,13 +256,13 @@ mod tests {
   fn pins_are_scoped_to_hostname_and_port() {
     let certificate = CertificateDer::from(vec![1, 2, 3]);
     let other_certificate = CertificateDer::from(vec![4, 5, 6]);
-    let mut store = MemoryCertificates::default();
+    let mut store = HashMap::new();
 
     check_tofu(&mut store, "one.test", 1965, Some(&certificate)).unwrap();
     check_tofu(&mut store, "one.test", 1965, Some(&certificate)).unwrap();
     check_tofu(&mut store, "one.test", 1966, Some(&other_certificate)).unwrap();
     check_tofu(&mut store, "two.test", 1965, Some(&other_certificate)).unwrap();
-    assert_eq!(store.0.len(), 3);
+    assert_eq!(store.len(), 3);
     assert!(
       check_tofu(&mut store, "one.test", 1965, Some(&other_certificate))
         .is_err()
@@ -283,12 +283,12 @@ mod tests {
     let expired_certificate =
       parameters.self_signed(&key_pair).unwrap().der().to_vec();
     let replacement = CertificateDer::from(vec![7, 8, 9]);
-    let mut store = MemoryCertificates::default();
+    let mut store = HashMap::new();
 
-    store.0.insert(("localhost".to_owned(), 1965), expired_certificate);
+    store.insert(("localhost".to_owned(), 1965), expired_certificate);
     check_tofu(&mut store, "localhost", 1965, Some(&replacement)).unwrap();
     assert_eq!(
-      store.0.get(&("localhost".to_owned(), 1965)),
+      store.get(&("localhost".to_owned(), 1965)),
       Some(&replacement.to_vec())
     );
   }

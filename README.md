@@ -33,7 +33,8 @@ germ = "0.6.0"
 `convert` enables `ast`; `macros` enables `ast` and `convert`.
 
 Requests use CA verification by default. For trust on first use, pass a
-`CertificateStore` to `request_with_tofu`.
+`CertificateStore` to `request_with_tofu`; a `HashMap<(String, u16), Vec<u8>>`
+works as an in-memory store.
 
 ### Examples
 

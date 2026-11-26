@@ -2,40 +2,16 @@
 //! This example's TOFU certificate store lasts only for one run.
 
 use {
-  germ::request::{CertificateStore, RequestOptions},
+  germ::request::RequestOptions,
   std::{collections::HashMap, env},
 };
-
-#[derive(Default)]
-struct MemoryCertificates(HashMap<(String, u16), Vec<u8>>);
-
-impl CertificateStore for MemoryCertificates {
-  fn load(
-    &mut self,
-    hostname: &str,
-    port: u16,
-  ) -> anyhow::Result<Option<Vec<u8>>> {
-    Ok(self.0.get(&(hostname.to_owned(), port)).cloned())
-  }
-
-  fn save(
-    &mut self,
-    hostname: &str,
-    port: u16,
-    certificate: &[u8],
-  ) -> anyhow::Result<()> {
-    self.0.insert((hostname.to_owned(), port), certificate.to_vec());
-
-    Ok(())
-  }
-}
 
 fn main() -> anyhow::Result<()> {
   let url_string = env::args()
     .nth(1)
     .unwrap_or_else(|| "gemini://geminiprotocol.net/".to_owned());
   let url = url::Url::parse(&url_string)?;
-  let mut certificates = MemoryCertificates::default();
+  let mut certificates = HashMap::<(String, u16), Vec<u8>>::new();
   let response = germ::request::blocking::request_with_tofu(
     &url,
     &mut certificates,
