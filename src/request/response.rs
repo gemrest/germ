@@ -2,6 +2,7 @@ use {crate::request::Status, rustls::SupportedCipherSuite, std::borrow::Cow};
 
 const MAX_META_BYTES: usize = 1024;
 
+/// A Gemini response header, body, and connection details.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Response {
   status:  Status,
@@ -62,9 +63,11 @@ impl Response {
     })
   }
 
+  /// Returns the status from the response header.
   #[must_use]
   pub const fn status(&self) -> &Status { &self.status }
 
+  /// Returns the header text after the status code, exactly as received.
   #[allow(clippy::missing_const_for_fn)]
   #[must_use]
   pub fn meta(&self) -> Cow<'_, str> { Cow::Borrowed(&self.meta) }
@@ -81,12 +84,15 @@ impl Response {
       .map(|content| String::from_utf8_lossy(content).to_string())
   }
 
+  /// Returns the body bytes, or `None` when the response has no body.
   #[must_use]
   pub fn content_bytes(&self) -> Option<&[u8]> { self.content.as_deref() }
 
+  /// Returns the total response size in bytes, including the header.
   #[must_use]
   pub const fn size(&self) -> &usize { &self.size }
 
+  /// Returns the negotiated TLS cipher suite, when known.
   #[must_use]
   pub const fn suite(&self) -> &Option<SupportedCipherSuite> { &self.suite }
 }

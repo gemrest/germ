@@ -12,24 +12,42 @@ use std::{fmt, fmt::Formatter};
 /// ```
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Default)]
 pub enum Status {
+  /// Status 10: the server requests a line of input.
   Input,
+  /// Status 11: the server requests input that should not be echoed.
   SensitiveInput,
+  /// Status 20: the request succeeded and the meta is a MIME type.
   #[default]
   Success,
+  /// Status 30: the resource is temporarily at another URL.
   TemporaryRedirect,
+  /// Status 31: the resource has moved permanently.
   PermanentRedirect,
+  /// Status 40: the request failed, but may succeed later.
   TemporaryFailure,
+  /// Status 41: the server is unavailable.
   ServerUnavailable,
+  /// Status 42: a CGI or similar dynamic content process failed.
   CGIError,
+  /// Status 43: a proxy request failed.
   ProxyError,
+  /// Status 44: the client must wait before retrying.
   SlowDown,
+  /// Status 50: the request failed and should not be retried.
   PermanentFailure,
+  /// Status 51: the resource was not found.
   NotFound,
+  /// Status 52: the resource is permanently gone.
   Gone,
+  /// Status 53: the server refuses to proxy the request.
   ProxyRefused,
+  /// Status 59: the server could not parse the request.
   BadRequest,
+  /// Status 60: the resource requires a client certificate.
   ClientCertificateRequired,
+  /// Status 61: the client certificate is not authorised.
   CertificateNotAuthorised,
+  /// Status 62: the client certificate is not valid.
   CertificateNotValid,
   /// A code without a named variant.
   Unknown(i32),
@@ -40,11 +58,17 @@ pub enum Status {
 /// The response category indicated by the first status digit.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum StatusCategory {
+  /// Statuses 10 to 19.
   Input,
+  /// Statuses 20 to 29.
   Success,
+  /// Statuses 30 to 39.
   Redirect,
+  /// Statuses 40 to 49.
   TemporaryFailure,
+  /// Statuses 50 to 59.
   PermanentFailure,
+  /// Statuses 60 to 69.
   ClientCertificateRequired,
 }
 

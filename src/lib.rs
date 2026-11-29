@@ -1,8 +1,11 @@
+//! Parse, build, convert, and request Gemtext and Gemini resources.
+
 #![deny(
   warnings,
   nonstandard_style,
   unused,
   future_incompatible,
+  missing_docs,
   rust_2018_idioms,
   unsafe_code,
   clippy::all,

@@ -11,9 +11,13 @@ mod response;
 mod status;
 mod trust;
 
-#[cfg(feature = "blocking")] pub mod blocking;
+/// Blocking Gemini requests on the calling thread.
+#[cfg(feature = "blocking")]
+pub mod blocking;
 
-#[cfg(feature = "request")] pub mod non_blocking;
+/// Asynchronous Gemini requests on the Tokio runtime.
+#[cfg(feature = "request")]
+pub mod non_blocking;
 
 #[cfg(feature = "request")] pub use non_blocking::request;
 pub use {

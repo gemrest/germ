@@ -1,3 +1,5 @@
+//! Parse and format Gemini response metadata.
+
 use std::{borrow::Cow, collections::HashMap, fmt::Display};
 
 const MIME_SPECIAL_CHARACTERS: &[u8] = b"()<>@,;:\\\"/[]?=";
