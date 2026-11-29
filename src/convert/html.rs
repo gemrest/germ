@@ -105,8 +105,6 @@ fn push_escaped(html: &mut String, value: &str) {
   }
 }
 
-pub(super) fn convert(source: &[Node]) -> String { render(source, &mut ()) }
-
 fn render(source: &[Node], renderer: &mut impl Renderer) -> String {
   let mut html = String::new();
 

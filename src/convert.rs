@@ -51,7 +51,7 @@ pub enum Target {
 pub fn from_ast(source: &Ast, target: &Target) -> String {
   match target {
     Target::Markdown => markdown::convert(source.inner()),
-    Target::HTML => html::convert(source.inner()),
+    Target::HTML => html::from_ast(source, &mut ()),
   }
 }
 
