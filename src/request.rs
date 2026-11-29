@@ -19,6 +19,7 @@ pub use {
   status::{Status, StatusCategory},
   trust::{CertificateStore, default_root_certificates},
 };
+use {rustls::pki_types::ServerName, trust::TrustPolicy};
 
 /// Configures time and size limits for all requests and roots for CA trust.
 #[derive(Clone, Debug)]
@@ -40,17 +41,60 @@ impl RequestOptions {
       max_response_bytes: 16 * 1024 * 1024,
     }
   }
+
+  const fn read_limit_bytes(&self) -> u64 {
+    self.max_response_bytes.saturating_add(1) as u64
+  }
+
+  fn parse_response(
+    &self,
+    response_bytes: &[u8],
+    cipher_suite: Option<rustls::SupportedCipherSuite>,
+  ) -> anyhow::Result<Response> {
+    anyhow::ensure!(
+      response_bytes.len() <= self.max_response_bytes,
+      "Gemini response exceeds {} bytes",
+      self.max_response_bytes
+    );
+
+    Response::parse(response_bytes, cipher_suite)
+  }
 }
 
 impl Default for RequestOptions {
   fn default() -> Self { Self::with_roots(default_root_certificates()) }
 }
 
-pub(crate) fn timeout_error() -> std::io::Error {
+/// The validated connection details and request line for one Gemini URL.
+struct RequestTarget<'url> {
+  request_line: String,
+  host:         &'url str,
+  server_name:  ServerName<'static>,
+  port:         u16,
+}
+
+impl<'url> RequestTarget<'url> {
+  fn parse(url: &'url url::Url) -> anyhow::Result<Self> {
+    let request_line = request_line(url)?;
+    let host = url
+      .domain()
+      .ok_or_else(|| anyhow::anyhow!("Invalid URL: missing domain"))?;
+    let server_name = ServerName::try_from(host.to_owned())?;
+
+    Ok(Self {
+      request_line,
+      host,
+      server_name,
+      port: url.port().unwrap_or(DEFAULT_GEMINI_PORT),
+    })
+  }
+}
+
+fn timeout_error() -> std::io::Error {
   std::io::Error::new(std::io::ErrorKind::TimedOut, "Gemini request timed out")
 }
 
-pub(crate) fn request_line(url: &url::Url) -> anyhow::Result<String> {
+fn request_line(url: &url::Url) -> anyhow::Result<String> {
   if url.scheme() == "gemini" {
     anyhow::ensure!(
       url.username().is_empty() && url.password().is_none(),

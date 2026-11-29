@@ -133,24 +133,49 @@ impl ServerCertVerifier for TrustOnFirstUseVerifier {
 // provider cannot make the process-wide default ambiguous.
 fn crypto_provider() -> CryptoProvider { ring::default_provider() }
 
-fn client_config_builder()
--> Result<rustls::ConfigBuilder<ClientConfig, rustls::WantsVerifier>, Error> {
-  ClientConfig::builder_with_provider(Arc::new(crypto_provider()))
-    .with_safe_default_protocol_versions()
+/// Decides which server certificates a request accepts.
+pub enum TrustPolicy<'a> {
+  /// Accept certificates that chain to these certificate authorities.
+  CertificateAuthorities(&'a RootCertStore),
+  /// Accept the certificate pinned in this store, pinning it on first use.
+  TrustOnFirstUse(&'a mut dyn CertificateStore),
 }
 
-pub fn tofu_client_config() -> Result<ClientConfig, Error> {
-  Ok(
-    client_config_builder()?
-      .dangerous()
-      .with_custom_certificate_verifier(
-        Arc::new(TrustOnFirstUseVerifier::new()),
-      )
-      .with_no_client_auth(),
-  )
+impl TrustPolicy<'_> {
+  pub fn client_config(&self) -> Result<ClientConfig, Error> {
+    let builder =
+      ClientConfig::builder_with_provider(Arc::new(crypto_provider()))
+        .with_safe_default_protocol_versions()?;
+
+    Ok(match self {
+      Self::CertificateAuthorities(roots) =>
+        builder.with_root_certificates((*roots).clone()).with_no_client_auth(),
+      Self::TrustOnFirstUse(_) => builder
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(
+          TrustOnFirstUseVerifier::new(),
+        ))
+        .with_no_client_auth(),
+    })
+  }
+
+  /// Checks the certificate presented after the handshake and before the
+  /// request URL is sent.
+  pub fn check_certificate(
+    &mut self,
+    hostname: &str,
+    port: u16,
+    certificate: Option<&CertificateDer<'_>>,
+  ) -> anyhow::Result<()> {
+    match self {
+      Self::CertificateAuthorities(_) => Ok(()),
+      Self::TrustOnFirstUse(store) =>
+        check_tofu(&mut **store, hostname, port, certificate),
+    }
+  }
 }
 
-pub fn check_tofu(
+fn check_tofu(
   store: &mut dyn CertificateStore,
   hostname: &str,
   port: u16,
@@ -187,14 +212,6 @@ fn previous_certificate_expired(certificate: &[u8]) -> bool {
 #[must_use]
 pub fn default_root_certificates() -> RootCertStore {
   RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() }
-}
-
-pub fn client_config(roots: RootCertStore) -> Result<ClientConfig, Error> {
-  Ok(
-    client_config_builder()?
-      .with_root_certificates(roots)
-      .with_no_client_auth(),
-  )
 }
 
 #[cfg(test)]

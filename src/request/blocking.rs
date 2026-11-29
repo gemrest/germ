@@ -1,7 +1,7 @@
 use {
   crate::request::{
-    DEFAULT_GEMINI_PORT, RequestOptions, Response, request_line, timeout_error,
-    trust::{CertificateStore, check_tofu, client_config, tofu_client_config},
+    RequestOptions, RequestTarget, Response, TrustPolicy, timeout_error,
+    trust::CertificateStore,
   },
   std::{
     io::{self, Read, Write},
@@ -115,11 +115,10 @@ pub fn request_with_options(
   url: &url::Url,
   options: &RequestOptions,
 ) -> anyhow::Result<Response> {
-  request_with_config(
+  request_with_trust(
     url,
     options,
-    client_config(options.root_certificates.clone())?,
-    |_, _, _| Ok(()),
+    TrustPolicy::CertificateAuthorities(&options.root_certificates),
   )
 }
 
@@ -145,30 +144,16 @@ pub fn request_with_tofu(
   store: &mut dyn CertificateStore,
   options: &RequestOptions,
 ) -> anyhow::Result<Response> {
-  request_with_config(
-    url,
-    options,
-    tofu_client_config()?,
-    |certificate, host, port| check_tofu(store, host, port, certificate),
-  )
+  request_with_trust(url, options, TrustPolicy::TrustOnFirstUse(store))
 }
 
-fn request_with_config(
+fn request_with_trust(
   url: &url::Url,
   options: &RequestOptions,
-  config: rustls::ClientConfig,
-  check_certificate: impl FnOnce(
-    Option<&rustls::pki_types::CertificateDer<'_>>,
-    &str,
-    u16,
-  ) -> anyhow::Result<()>,
+  mut trust: TrustPolicy<'_>,
 ) -> anyhow::Result<Response> {
-  let request_line = request_line(url)?;
-  let domain = url
-    .domain()
-    .ok_or_else(|| anyhow::anyhow!("Invalid URL: missing domain"))?;
-  let server_name = rustls::pki_types::ServerName::try_from(domain.to_owned())?;
-  let port = url.port().unwrap_or(DEFAULT_GEMINI_PORT);
+  let target = RequestTarget::parse(url)?;
+  let config = trust.client_config()?;
   let deadline = Instant::now()
     .checked_add(options.timeout)
     .ok_or_else(|| anyhow::anyhow!("Gemini request timeout is too large"))?;
@@ -176,7 +161,7 @@ fn request_with_config(
     io::Error::new(io::ErrorKind::AddrNotAvailable, "No server address found");
   let mut connected_stream = None;
 
-  for address in (domain, port).to_socket_addrs()? {
+  for address in (target.host, target.port).to_socket_addrs()? {
     match TcpStream::connect_timeout(&address, remaining_time(deadline)?) {
       Ok(stream) => {
         connected_stream = Some(stream);
@@ -192,28 +177,23 @@ fn request_with_config(
     deadline,
   };
   let mut connection =
-    rustls::ClientConnection::new(Arc::new(config), server_name)?;
+    rustls::ClientConnection::new(Arc::new(config), target.server_name)?;
 
   connection.complete_io(&mut stream)?;
-  check_certificate(
+  trust.check_certificate(
+    target.host,
+    target.port,
     connection.peer_certificates().and_then(|chain| chain.first()),
-    domain,
-    port,
   )?;
 
   let mut tls = rustls::Stream::new(&mut connection, &mut stream);
 
-  tls.write_all(request_line.as_bytes())?;
+  tls.write_all(target.request_line.as_bytes())?;
 
   let mut response_bytes = Vec::new();
-  let read_limit_bytes = options.max_response_bytes.saturating_add(1) as u64;
 
-  Read::take(&mut tls, read_limit_bytes).read_to_end(&mut response_bytes)?;
-  anyhow::ensure!(
-    response_bytes.len() <= options.max_response_bytes,
-    "Gemini response exceeds {} bytes",
-    options.max_response_bytes
-  );
+  Read::take(&mut tls, options.read_limit_bytes())
+    .read_to_end(&mut response_bytes)?;
 
-  Response::parse(&response_bytes, tls.conn.negotiated_cipher_suite())
+  options.parse_response(&response_bytes, tls.conn.negotiated_cipher_suite())
 }

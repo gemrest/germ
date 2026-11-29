@@ -1,7 +1,7 @@
 use {
   crate::request::{
-    DEFAULT_GEMINI_PORT, RequestOptions, Response, request_line, timeout_error,
-    trust::{CertificateStore, check_tofu, client_config, tofu_client_config},
+    RequestOptions, RequestTarget, Response, TrustPolicy, timeout_error,
+    trust::CertificateStore,
   },
   std::sync::Arc,
   tokio::io::{AsyncReadExt, AsyncWriteExt},
@@ -67,11 +67,10 @@ pub async fn request_with_options(
   url: &url::Url,
   options: &RequestOptions,
 ) -> anyhow::Result<Response> {
-  request_with_config(
+  request_with_trust(
     url,
     options,
-    client_config(options.root_certificates.clone())?,
-    |_, _, _| Ok(()),
+    TrustPolicy::CertificateAuthorities(&options.root_certificates),
   )
   .await
 }
@@ -98,57 +97,39 @@ pub async fn request_with_tofu(
   store: &mut dyn CertificateStore,
   options: &RequestOptions,
 ) -> anyhow::Result<Response> {
-  request_with_config(
-    url,
-    options,
-    tofu_client_config()?,
-    |certificate, host, port| check_tofu(store, host, port, certificate),
-  )
-  .await
+  request_with_trust(url, options, TrustPolicy::TrustOnFirstUse(store)).await
 }
 
-async fn request_with_config(
+async fn request_with_trust(
   url: &url::Url,
   options: &RequestOptions,
-  config: rustls::ClientConfig,
-  check_certificate: impl FnOnce(
-    Option<&rustls::pki_types::CertificateDer<'_>>,
-    &str,
-    u16,
-  ) -> anyhow::Result<()>,
+  mut trust: TrustPolicy<'_>,
 ) -> anyhow::Result<Response> {
-  let request_line = request_line(url)?;
-  let domain = url
-    .domain()
-    .ok_or_else(|| anyhow::anyhow!("Invalid URL: missing domain"))?;
-  let server_name = rustls::pki_types::ServerName::try_from(domain.to_owned())?;
-  let port = url.port().unwrap_or(DEFAULT_GEMINI_PORT);
+  let target = RequestTarget::parse(url)?;
+  let config = trust.client_config()?;
 
   tokio::time::timeout(options.timeout, async {
-    let address = (domain, port);
-    let stream = tokio::net::TcpStream::connect(address).await?;
+    let stream =
+      tokio::net::TcpStream::connect((target.host, target.port)).await?;
     let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
-    let mut tls = connector.connect(server_name, stream).await?;
-    let cipher_suite = tls.get_mut().1.negotiated_cipher_suite();
+    let mut tls = connector.connect(target.server_name, stream).await?;
+    let cipher_suite = tls.get_ref().1.negotiated_cipher_suite();
 
-    check_certificate(
+    trust.check_certificate(
+      target.host,
+      target.port,
       tls.get_ref().1.peer_certificates().and_then(|chain| chain.first()),
-      domain,
-      port,
     )?;
-    tls.write_all(request_line.as_bytes()).await?;
+    tls.write_all(target.request_line.as_bytes()).await?;
 
     let mut response_bytes = Vec::new();
-    let read_limit_bytes = options.max_response_bytes.saturating_add(1) as u64;
 
-    tls.take(read_limit_bytes).read_to_end(&mut response_bytes).await?;
-    anyhow::ensure!(
-      response_bytes.len() <= options.max_response_bytes,
-      "Gemini response exceeds {} bytes",
-      options.max_response_bytes
-    );
+    tls
+      .take(options.read_limit_bytes())
+      .read_to_end(&mut response_bytes)
+      .await?;
 
-    Response::parse(&response_bytes, cipher_suite)
+    options.parse_response(&response_bytes, cipher_suite)
   })
   .await
   .map_err(|_| timeout_error())?
