@@ -17,6 +17,7 @@ jobs:
             --component rustfmt
           cargo +nightly-2026-11-06 fmt --check
       - name: Test 🧪
+        shell: bash
         run: |
           cargo test
           cargo test --all-features
@@ -29,6 +30,7 @@ jobs:
               as $optional
             | $package.features | keys[]
             | select(. != "default" and (IN($optional[]) | not))')
+          test -n "$features"
           for feature in $features; do
             cargo test --no-default-features --features "$feature"
           done
