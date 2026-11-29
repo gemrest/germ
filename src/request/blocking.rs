@@ -1,6 +1,6 @@
 use {
   crate::request::{
-    RequestOptions, RequestTarget, Response, TrustPolicy, timeout_error,
+    Error, RequestOptions, RequestTarget, Response, TrustPolicy,
     trust::CertificateStore,
   },
   std::{
@@ -40,6 +40,10 @@ impl Write for DeadlineStream {
   fn flush(&mut self) -> io::Result<()> { self.stream.flush() }
 }
 
+fn timeout_error() -> io::Error {
+  io::Error::new(io::ErrorKind::TimedOut, "Gemini request timed out")
+}
+
 fn remaining_time(deadline: Instant) -> io::Result<Duration> {
   deadline
     .checked_duration_since(Instant::now())
@@ -76,7 +80,7 @@ fn normalize_timeout(error: io::Error) -> io::Error {
 ///
 /// Returns an error for an invalid URL, failed connection or TLS validation,
 /// elapsed timeout, oversized response, or malformed response header.
-pub fn request(url: &url::Url) -> anyhow::Result<Response> {
+pub fn request(url: &url::Url) -> Result<Response, Error> {
   request_with_options(url, &RequestOptions::default())
 }
 
@@ -95,7 +99,7 @@ pub fn request(url: &url::Url) -> anyhow::Result<Response> {
 pub fn request_with_roots(
   url: &url::Url,
   roots: &rustls::RootCertStore,
-) -> anyhow::Result<Response> {
+) -> Result<Response, Error> {
   let options = RequestOptions::with_roots(roots.clone());
 
   request_with_options(url, &options)
@@ -114,7 +118,7 @@ pub fn request_with_roots(
 pub fn request_with_options(
   url: &url::Url,
   options: &RequestOptions,
-) -> anyhow::Result<Response> {
+) -> Result<Response, Error> {
   request_with_trust(
     url,
     options,
@@ -143,7 +147,7 @@ pub fn request_with_tofu(
   url: &url::Url,
   store: &mut dyn CertificateStore,
   options: &RequestOptions,
-) -> anyhow::Result<Response> {
+) -> Result<Response, Error> {
   request_with_trust(url, options, TrustPolicy::TrustOnFirstUse(store))
 }
 
@@ -151,12 +155,16 @@ fn request_with_trust(
   url: &url::Url,
   options: &RequestOptions,
   mut trust: TrustPolicy<'_>,
-) -> anyhow::Result<Response> {
+) -> Result<Response, Error> {
   let target = RequestTarget::parse(url)?;
   let config = trust.client_config()?;
-  let deadline = Instant::now()
-    .checked_add(options.timeout)
-    .ok_or_else(|| anyhow::anyhow!("Gemini request timeout is too large"))?;
+  let deadline =
+    Instant::now().checked_add(options.timeout).ok_or_else(|| {
+      io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "Gemini request timeout is too large",
+      )
+    })?;
   let mut connection_error =
     io::Error::new(io::ErrorKind::AddrNotAvailable, "No server address found");
   let mut connected_stream = None;

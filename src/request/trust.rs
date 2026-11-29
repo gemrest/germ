@@ -1,4 +1,5 @@
 use {
+  super::{CertificateStoreError, Error as RequestError},
   rustls::{
     CertificateError, ClientConfig, DigitallySignedStruct, Error,
     RootCertStore, SignatureScheme,
@@ -27,7 +28,7 @@ pub trait CertificateStore: Send {
     &mut self,
     hostname: &str,
     port: u16,
-  ) -> anyhow::Result<Option<Vec<u8>>>;
+  ) -> Result<Option<Vec<u8>>, CertificateStoreError>;
 
   /// Saves the DER certificate as the trusted certificate for this server.
   ///
@@ -39,7 +40,7 @@ pub trait CertificateStore: Send {
     hostname: &str,
     port: u16,
     certificate: &[u8],
-  ) -> anyhow::Result<()>;
+  ) -> Result<(), CertificateStoreError>;
 }
 
 /// Keeps certificates in memory, so pins last only as long as the map.
@@ -50,7 +51,7 @@ impl<HashBuilder: BuildHasher + Send> CertificateStore
     &mut self,
     hostname: &str,
     port: u16,
-  ) -> anyhow::Result<Option<Vec<u8>>> {
+  ) -> Result<Option<Vec<u8>>, CertificateStoreError> {
     Ok(self.get(&(hostname.to_owned(), port)).cloned())
   }
 
@@ -59,7 +60,7 @@ impl<HashBuilder: BuildHasher + Send> CertificateStore
     hostname: &str,
     port: u16,
     certificate: &[u8],
-  ) -> anyhow::Result<()> {
+  ) -> Result<(), CertificateStoreError> {
     self.insert((hostname.to_owned(), port), certificate.to_vec());
 
     Ok(())
@@ -166,7 +167,7 @@ impl TrustPolicy<'_> {
     hostname: &str,
     port: u16,
     certificate: Option<&CertificateDer<'_>>,
-  ) -> anyhow::Result<()> {
+  ) -> Result<(), RequestError> {
     match self {
       Self::CertificateAuthorities(_) => Ok(()),
       Self::TrustOnFirstUse(store) =>
@@ -180,18 +181,21 @@ fn check_tofu(
   hostname: &str,
   port: u16,
   certificate: Option<&CertificateDer<'_>>,
-) -> anyhow::Result<()> {
-  let certificate = certificate.ok_or_else(|| {
-    anyhow::anyhow!("Gemini server did not provide a certificate")
-  })?;
+) -> Result<(), RequestError> {
+  let certificate = certificate.ok_or(RequestError::MissingCertificate)?;
+  let previous =
+    store.load(hostname, port).map_err(RequestError::CertificateStore)?;
 
-  match store.load(hostname, port)? {
+  match previous {
     Some(previous) if previous == certificate.as_ref() => Ok(()),
-    Some(previous) if previous_certificate_expired(&previous) =>
-      store.save(hostname, port, certificate),
-    Some(_) =>
-      anyhow::bail!("Gemini server certificate changed for {hostname}:{port}"),
-    None => store.save(hostname, port, certificate),
+    Some(previous) if !previous_certificate_expired(&previous) =>
+      Err(RequestError::CertificateChanged {
+        hostname: hostname.to_owned(),
+        port,
+      }),
+    _ => store
+      .save(hostname, port, certificate)
+      .map_err(RequestError::CertificateStore),
   }
 }
 

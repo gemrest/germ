@@ -7,6 +7,7 @@ const DEFAULT_GEMINI_PORT: u16 = 1965;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
+mod error;
 mod response;
 mod status;
 mod trust;
@@ -21,6 +22,7 @@ pub mod non_blocking;
 
 #[cfg(feature = "request")] pub use non_blocking::request;
 pub use {
+  error::{CertificateStoreError, Error},
   response::Response,
   status::{Status, StatusCategory},
   trust::{CertificateStore, default_root_certificates},
@@ -56,12 +58,12 @@ impl RequestOptions {
     &self,
     response_bytes: &[u8],
     cipher_suite: Option<rustls::SupportedCipherSuite>,
-  ) -> anyhow::Result<Response> {
-    anyhow::ensure!(
-      response_bytes.len() <= self.max_response_bytes,
-      "Gemini response exceeds {} bytes",
-      self.max_response_bytes
-    );
+  ) -> Result<Response, Error> {
+    if response_bytes.len() > self.max_response_bytes {
+      return Err(Error::ResponseTooLarge {
+        limit_bytes: self.max_response_bytes,
+      });
+    }
 
     Response::parse(response_bytes, cipher_suite)
   }
@@ -80,12 +82,12 @@ struct RequestTarget<'url> {
 }
 
 impl<'url> RequestTarget<'url> {
-  fn parse(url: &'url url::Url) -> anyhow::Result<Self> {
+  fn parse(url: &'url url::Url) -> Result<Self, Error> {
     let request_line = request_line(url)?;
-    let host = url
-      .domain()
-      .ok_or_else(|| anyhow::anyhow!("Invalid URL: missing domain"))?;
-    let server_name = ServerName::try_from(host.to_owned())?;
+    let host =
+      url.domain().ok_or_else(|| invalid_url("Invalid URL: missing domain"))?;
+    let server_name = ServerName::try_from(host.to_owned())
+      .map_err(|_| invalid_url("Gemini URL host is not a valid DNS name"))?;
 
     Ok(Self {
       request_line,
@@ -96,16 +98,15 @@ impl<'url> RequestTarget<'url> {
   }
 }
 
-fn timeout_error() -> std::io::Error {
-  std::io::Error::new(std::io::ErrorKind::TimedOut, "Gemini request timed out")
+fn invalid_url(reason: impl Into<String>) -> Error {
+  Error::InvalidUrl(reason.into())
 }
 
-fn request_line(url: &url::Url) -> anyhow::Result<String> {
-  if url.scheme() == "gemini" {
-    anyhow::ensure!(
-      url.username().is_empty() && url.password().is_none(),
-      "Gemini URLs cannot contain user information"
-    );
+fn request_line(url: &url::Url) -> Result<String, Error> {
+  if url.scheme() == "gemini"
+    && (!url.username().is_empty() || url.password().is_some())
+  {
+    return Err(invalid_url("Gemini URLs cannot contain user information"));
   }
 
   let mut request_url = url.clone();
@@ -114,14 +115,15 @@ fn request_line(url: &url::Url) -> anyhow::Result<String> {
 
   let url_bytes = request_url.as_str().as_bytes();
 
-  anyhow::ensure!(
-    url_bytes.len() <= MAX_REQUEST_URL_BYTES,
-    "Gemini URL exceeds {MAX_REQUEST_URL_BYTES} bytes"
-  );
-  anyhow::ensure!(
-    !url_bytes.contains(&b'\r') && !url_bytes.contains(&b'\n'),
-    "Gemini URL contains a line break"
-  );
+  if url_bytes.len() > MAX_REQUEST_URL_BYTES {
+    return Err(invalid_url(format!(
+      "Gemini URL exceeds {MAX_REQUEST_URL_BYTES} bytes"
+    )));
+  }
+
+  if url_bytes.contains(&b'\r') || url_bytes.contains(&b'\n') {
+    return Err(invalid_url("Gemini URL contains a line break"));
+  }
 
   Ok(format!("{request_url}\r\n"))
 }

@@ -1,6 +1,6 @@
 use {
   crate::request::{
-    RequestOptions, RequestTarget, Response, TrustPolicy, timeout_error,
+    Error, RequestOptions, RequestTarget, Response, TrustPolicy,
     trust::CertificateStore,
   },
   std::sync::Arc,
@@ -29,7 +29,7 @@ use {
 ///
 /// Returns an error for an invalid URL, failed connection or TLS validation,
 /// elapsed timeout, oversized response, or malformed response header.
-pub async fn request(url: &url::Url) -> anyhow::Result<Response> {
+pub async fn request(url: &url::Url) -> Result<Response, Error> {
   request_with_options(url, &RequestOptions::default()).await
 }
 
@@ -48,7 +48,7 @@ pub async fn request(url: &url::Url) -> anyhow::Result<Response> {
 pub async fn request_with_roots(
   url: &url::Url,
   roots: &rustls::RootCertStore,
-) -> anyhow::Result<Response> {
+) -> Result<Response, Error> {
   let options = RequestOptions::with_roots(roots.clone());
 
   request_with_options(url, &options).await
@@ -66,7 +66,7 @@ pub async fn request_with_roots(
 pub async fn request_with_options(
   url: &url::Url,
   options: &RequestOptions,
-) -> anyhow::Result<Response> {
+) -> Result<Response, Error> {
   request_with_trust(
     url,
     options,
@@ -96,7 +96,7 @@ pub async fn request_with_tofu(
   url: &url::Url,
   store: &mut dyn CertificateStore,
   options: &RequestOptions,
-) -> anyhow::Result<Response> {
+) -> Result<Response, Error> {
   request_with_trust(url, options, TrustPolicy::TrustOnFirstUse(store)).await
 }
 
@@ -104,7 +104,7 @@ async fn request_with_trust(
   url: &url::Url,
   options: &RequestOptions,
   mut trust: TrustPolicy<'_>,
-) -> anyhow::Result<Response> {
+) -> Result<Response, Error> {
   let target = RequestTarget::parse(url)?;
   let config = trust.client_config()?;
 
@@ -132,5 +132,5 @@ async fn request_with_trust(
     options.parse_response(&response_bytes, cipher_suite)
   })
   .await
-  .map_err(|_| timeout_error())?
+  .map_err(|_| Error::Timeout)?
 }

@@ -1,4 +1,7 @@
-use {crate::request::Status, rustls::SupportedCipherSuite};
+use {
+  crate::request::{Error, Status},
+  rustls::SupportedCipherSuite,
+};
 
 const MAX_META_BYTES: usize = 1024;
 
@@ -16,38 +19,46 @@ impl Response {
   pub(crate) fn parse(
     response_bytes: &[u8],
     cipher_suite: Option<SupportedCipherSuite>,
-  ) -> anyhow::Result<Self> {
+  ) -> Result<Self, Error> {
+    let malformed = |reason: &str| Error::MalformedResponse(reason.to_owned());
     let delimiter = b"\r\n";
     let header_end = response_bytes
       .windows(delimiter.len())
       .position(|window| window == delimiter)
-      .ok_or_else(|| anyhow::anyhow!("Gemini response header has no CRLF"))?;
+      .ok_or_else(|| malformed("Gemini response header has no CRLF"))?;
     let header_bytes = &response_bytes[..header_end];
 
-    anyhow::ensure!(
-      header_bytes.len() >= 3
-        && header_bytes[0].is_ascii_digit()
-        && header_bytes[1].is_ascii_digit()
-        && header_bytes[2] == b' ',
-      "Gemini response header must begin with two digits and a space"
-    );
+    if !(header_bytes.len() >= 3
+      && header_bytes[0].is_ascii_digit()
+      && header_bytes[1].is_ascii_digit()
+      && header_bytes[2] == b' ')
+    {
+      return Err(malformed(
+        "Gemini response header must begin with two digits and a space",
+      ));
+    }
 
     let meta_bytes = &header_bytes[3..];
 
-    anyhow::ensure!(
-      meta_bytes.len() <= MAX_META_BYTES,
-      "Gemini response meta exceeds {MAX_META_BYTES} bytes"
-    );
-    anyhow::ensure!(
-      !meta_bytes.starts_with(&[0xef, 0xbb, 0xbf]),
-      "Gemini response meta begins with a byte order mark"
-    );
-    anyhow::ensure!(
-      !meta_bytes.contains(&b'\r') && !meta_bytes.contains(&b'\n'),
-      "Gemini response meta contains a line break"
-    );
+    if meta_bytes.len() > MAX_META_BYTES {
+      return Err(malformed(&format!(
+        "Gemini response meta exceeds {MAX_META_BYTES} bytes"
+      )));
+    }
 
-    let meta = std::str::from_utf8(meta_bytes)?.to_owned();
+    if meta_bytes.starts_with(&[0xef, 0xbb, 0xbf]) {
+      return Err(malformed(
+        "Gemini response meta begins with a byte order mark",
+      ));
+    }
+
+    if meta_bytes.contains(&b'\r') || meta_bytes.contains(&b'\n') {
+      return Err(malformed("Gemini response meta contains a line break"));
+    }
+
+    let meta = std::str::from_utf8(meta_bytes)
+      .map_err(|_| malformed("Gemini response meta is not valid UTF-8"))?
+      .to_owned();
     let status_code = i32::from(header_bytes[0] - b'0') * 10
       + i32::from(header_bytes[1] - b'0');
     let body_start = header_end + delimiter.len();

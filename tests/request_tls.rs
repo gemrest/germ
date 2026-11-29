@@ -3,7 +3,9 @@
 #[cfg(feature = "blocking")] use germ::request::blocking;
 #[cfg(feature = "request")] use germ::request::non_blocking;
 use {
-  germ::request::{CertificateStore, RequestOptions, Response},
+  germ::request::{
+    CertificateStore, CertificateStoreError, Error, RequestOptions, Response,
+  },
   rcgen::{CertificateParams, CertifiedKey, KeyPair},
   rustls::{
     CertificateError, ServerConfig, ServerConnection, StreamOwned,
@@ -29,12 +31,21 @@ type MemoryCertificates = HashMap<(String, u16), Vec<u8>>;
 struct SaveRejectingCertificates;
 
 impl CertificateStore for SaveRejectingCertificates {
-  fn load(&mut self, _: &str, _: u16) -> anyhow::Result<Option<Vec<u8>>> {
+  fn load(
+    &mut self,
+    _: &str,
+    _: u16,
+  ) -> Result<Option<Vec<u8>>, CertificateStoreError> {
     Ok(None)
   }
 
-  fn save(&mut self, _: &str, _: u16, _: &[u8]) -> anyhow::Result<()> {
-    anyhow::bail!("Certificate store rejected save")
+  fn save(
+    &mut self,
+    _: &str,
+    _: u16,
+    _: &[u8],
+  ) -> Result<(), CertificateStoreError> {
+    Err("Certificate store rejected save".into())
   }
 }
 
@@ -47,7 +58,7 @@ enum Client {
 }
 
 impl Client {
-  fn request(self, url: &Url) -> anyhow::Result<Response> {
+  fn request(self, url: &Url) -> Result<Response, Error> {
     match self {
       #[cfg(feature = "blocking")]
       Self::Blocking => blocking::request(url),
@@ -60,7 +71,7 @@ impl Client {
     self,
     url: &Url,
     roots: &rustls::RootCertStore,
-  ) -> anyhow::Result<Response> {
+  ) -> Result<Response, Error> {
     match self {
       #[cfg(feature = "blocking")]
       Self::Blocking => blocking::request_with_roots(url, roots),
@@ -74,7 +85,7 @@ impl Client {
     self,
     url: &Url,
     options: &RequestOptions,
-  ) -> anyhow::Result<Response> {
+  ) -> Result<Response, Error> {
     match self {
       #[cfg(feature = "blocking")]
       Self::Blocking => blocking::request_with_options(url, options),
@@ -88,7 +99,7 @@ impl Client {
     self,
     url: &Url,
     store: &mut dyn CertificateStore,
-  ) -> anyhow::Result<Response> {
+  ) -> Result<Response, Error> {
     let options = RequestOptions::default();
 
     match self {
@@ -150,18 +161,14 @@ test_scenarios_with_every_client!(
   request_rejects_malformed_header,
 );
 
-fn certificate_error(error: &anyhow::Error) -> Option<&CertificateError> {
-  match error
-    .downcast_ref::<io::Error>()
-    .and_then(io::Error::get_ref)
-    .and_then(|cause| cause.downcast_ref::<rustls::Error>())
-  {
-    Some(rustls::Error::InvalidCertificate(reason)) => Some(reason),
+const fn certificate_error(error: &Error) -> Option<&CertificateError> {
+  match error {
+    Error::Tls(rustls::Error::InvalidCertificate(reason)) => Some(reason),
     _ => None,
   }
 }
 
-fn assert_certificate_error(error: &anyhow::Error, expected: CertificateError) {
+fn assert_certificate_error(error: &Error, expected: CertificateError) {
   assert_eq!(
     certificate_error(error),
     Some(&expected),
@@ -415,7 +422,11 @@ fn tofu_rejects_changed_certificate_before_sending_url(client: Client) {
 
   let error = client.request_with_tofu(&url, &mut store).unwrap_err();
 
-  assert!(error.to_string().contains("certificate changed"));
+  assert!(
+    matches!(&error, Error::CertificateChanged { hostname, port }
+      if hostname == "localhost" && Some(*port) == url.port()),
+    "{error:?}"
+  );
   assert_ne!(different_certificate, certificate.to_vec());
   assert_eq!(store.get(&pin_key(&url)), Some(&different_certificate));
   assert_no_request_sent(server);
@@ -426,6 +437,7 @@ fn tofu_rejects_store_failure_before_sending_url(client: Client) {
   let error =
     client.request_with_tofu(&url, &mut SaveRejectingCertificates).unwrap_err();
 
+  assert!(matches!(error, Error::CertificateStore(_)), "{error:?}");
   assert!(error.to_string().contains("rejected save"));
   assert_no_request_sent(server);
 }
@@ -488,7 +500,11 @@ fn request_rejects_oversized_response(client: Client) {
 
   let error = client.request_with_options(&url, &options).unwrap_err();
 
-  assert!(error.to_string().contains("response exceeds"));
+  assert!(
+    matches!(error, Error::ResponseTooLarge { limit_bytes }
+      if limit_bytes == HELLO_RESPONSE.len() - 1),
+    "{error:?}"
+  );
   assert!(server.join().is_ok());
 }
 
@@ -504,11 +520,8 @@ fn request_times_out_waiting_for_response(client: Client) {
 
   let error = client.request_with_options(&url, &options).unwrap_err();
 
+  assert!(matches!(error, Error::Timeout), "{error:?}");
   assert_eq!(error.to_string(), "Gemini request timed out");
-  assert_eq!(
-    error.downcast_ref::<io::Error>().unwrap().kind(),
-    io::ErrorKind::TimedOut
-  );
   assert!(server.join().is_ok());
 }
 
@@ -521,6 +534,7 @@ fn request_rejects_malformed_header(client: Client) {
   let options = options_with_certificate(&certificate);
   let error = client.request_with_options(&url, &options).unwrap_err();
 
+  assert!(matches!(error, Error::MalformedResponse(_)), "{error:?}");
   assert!(error.to_string().contains("two digits and a space"));
   assert!(server.join().is_ok());
 }
