@@ -51,8 +51,6 @@ pub enum Status {
   CertificateNotValid,
   /// A code without a named variant.
   Unknown(i32),
-  /// A legacy status without a known code.
-  Unsupported,
 }
 
 /// The response category indicated by the first status digit.
@@ -110,7 +108,6 @@ impl From<Status> for i32 {
       Status::CertificateNotAuthorised => 61,
       Status::CertificateNotValid => 62,
       Status::Unknown(code) => code,
-      Status::Unsupported => 0,
     }
   }
 }

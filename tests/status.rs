@@ -33,7 +33,6 @@ mod test {
 
     assert_eq!(Status::from(79).category(), None);
     assert_eq!(i32::from(Status::from(79)), 79);
-    assert_eq!(Status::Unsupported.category(), None);
   }
 
   #[cfg(feature = "blocking")]
