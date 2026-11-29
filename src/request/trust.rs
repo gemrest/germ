@@ -184,13 +184,14 @@ fn check_tofu(
   certificate: Option<&CertificateDer<'_>>,
 ) -> Result<(), Error> {
   let certificate = certificate.ok_or(Error::MissingCertificate)?;
-  let previous = store.load(hostname, port).map_err(Error::CertificateStore)?;
+  let pinned_certificate =
+    store.load(hostname, port).map_err(Error::CertificateStore)?;
 
-  match previous {
-    Some(previous) if previous == certificate.as_ref() => Ok(()),
-    Some(previous) if !previous_certificate_expired(&previous) =>
+  match pinned_certificate {
+    Some(pinned) if pinned == certificate.as_ref() => Ok(()),
+    Some(pinned) if !previous_certificate_expired(&pinned) =>
       Err(Error::CertificateChanged { hostname: hostname.to_owned(), port }),
-    _ =>
+    Some(_) | None =>
       store.save(hostname, port, certificate).map_err(Error::CertificateStore),
   }
 }
