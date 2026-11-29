@@ -20,7 +20,6 @@ impl Response {
     response_bytes: &[u8],
     cipher_suite: Option<SupportedCipherSuite>,
   ) -> Result<Self, Error> {
-    let malformed = |reason: &str| Error::MalformedResponse(reason.to_owned());
     let delimiter = b"\r\n";
     let header_end = response_bytes
       .windows(delimiter.len())
@@ -41,7 +40,7 @@ impl Response {
     let meta_bytes = &header_bytes[3..];
 
     if meta_bytes.len() > MAX_META_BYTES {
-      return Err(malformed(&format!(
+      return Err(malformed(format!(
         "Gemini response meta exceeds {MAX_META_BYTES} bytes"
       )));
     }
@@ -105,6 +104,10 @@ impl Response {
   /// Returns the negotiated TLS cipher suite, when known.
   #[must_use]
   pub const fn suite(&self) -> Option<SupportedCipherSuite> { self.suite }
+}
+
+fn malformed(reason: impl Into<String>) -> Error {
+  Error::MalformedResponse(reason.into())
 }
 
 #[cfg(test)]

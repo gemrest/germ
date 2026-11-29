@@ -110,13 +110,13 @@ async fn request_with_trust(
 
   tokio::time::timeout(options.timeout, async {
     let stream =
-      tokio::net::TcpStream::connect((target.host, target.port)).await?;
+      tokio::net::TcpStream::connect((target.hostname, target.port)).await?;
     let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
     let mut tls = connector.connect(target.server_name, stream).await?;
     let cipher_suite = tls.get_ref().1.negotiated_cipher_suite();
 
     trust.check_certificate(
-      target.host,
+      target.hostname,
       target.port,
       tls.get_ref().1.peer_certificates().and_then(|chain| chain.first()),
     )?;

@@ -76,7 +76,7 @@ impl Default for RequestOptions {
 /// The validated connection details and request line for one Gemini URL.
 struct RequestTarget<'url> {
   request_line: String,
-  host:         &'url str,
+  hostname:     &'url str,
   server_name:  ServerName<'static>,
   port:         u16,
 }
@@ -84,14 +84,14 @@ struct RequestTarget<'url> {
 impl<'url> RequestTarget<'url> {
   fn parse(url: &'url url::Url) -> Result<Self, Error> {
     let request_line = request_line(url)?;
-    let host =
+    let hostname =
       url.domain().ok_or_else(|| invalid_url("Invalid URL: missing domain"))?;
-    let server_name = ServerName::try_from(host.to_owned())
+    let server_name = ServerName::try_from(hostname.to_owned())
       .map_err(|_| invalid_url("Gemini URL host is not a valid DNS name"))?;
 
     Ok(Self {
       request_line,
-      host,
+      hostname,
       server_name,
       port: url.port().unwrap_or(DEFAULT_GEMINI_PORT),
     })

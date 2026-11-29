@@ -1,8 +1,8 @@
 use {
-  super::{CertificateStoreError, Error as RequestError},
+  super::{CertificateStoreError, Error},
   rustls::{
-    CertificateError, ClientConfig, DigitallySignedStruct, Error,
-    RootCertStore, SignatureScheme,
+    CertificateError, ClientConfig, DigitallySignedStruct, RootCertStore,
+    SignatureScheme,
     client::danger::{
       HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier,
     },
@@ -88,9 +88,10 @@ impl ServerCertVerifier for TrustOnFirstUseVerifier {
     _server_name: &ServerName<'_>,
     _ocsp_response: &[u8],
     _now: UnixTime,
-  ) -> Result<ServerCertVerified, Error> {
-    x509_cert::Certificate::from_der(end_entity)
-      .map_err(|_| Error::InvalidCertificate(CertificateError::BadEncoding))?;
+  ) -> Result<ServerCertVerified, rustls::Error> {
+    x509_cert::Certificate::from_der(end_entity).map_err(|_| {
+      rustls::Error::InvalidCertificate(CertificateError::BadEncoding)
+    })?;
 
     // TOFU pins the exact certificate before sending the URL. Its expiry
     // controls pin replacement; the signature methods verify the handshake.
@@ -102,7 +103,7 @@ impl ServerCertVerifier for TrustOnFirstUseVerifier {
     message: &[u8],
     certificate: &CertificateDer<'_>,
     signature: &DigitallySignedStruct,
-  ) -> Result<HandshakeSignatureValid, Error> {
+  ) -> Result<HandshakeSignatureValid, rustls::Error> {
     rustls::crypto::verify_tls12_signature(
       message,
       certificate,
@@ -116,7 +117,7 @@ impl ServerCertVerifier for TrustOnFirstUseVerifier {
     message: &[u8],
     certificate: &CertificateDer<'_>,
     signature: &DigitallySignedStruct,
-  ) -> Result<HandshakeSignatureValid, Error> {
+  ) -> Result<HandshakeSignatureValid, rustls::Error> {
     rustls::crypto::verify_tls13_signature(
       message,
       certificate,
@@ -143,7 +144,7 @@ pub enum TrustPolicy<'a> {
 }
 
 impl TrustPolicy<'_> {
-  pub fn client_config(&self) -> Result<ClientConfig, Error> {
+  pub fn client_config(&self) -> Result<ClientConfig, rustls::Error> {
     let builder =
       ClientConfig::builder_with_provider(Arc::new(crypto_provider()))
         .with_safe_default_protocol_versions()?;
@@ -167,7 +168,7 @@ impl TrustPolicy<'_> {
     hostname: &str,
     port: u16,
     certificate: Option<&CertificateDer<'_>>,
-  ) -> Result<(), RequestError> {
+  ) -> Result<(), Error> {
     match self {
       Self::CertificateAuthorities(_) => Ok(()),
       Self::TrustOnFirstUse(store) =>
@@ -181,21 +182,16 @@ fn check_tofu(
   hostname: &str,
   port: u16,
   certificate: Option<&CertificateDer<'_>>,
-) -> Result<(), RequestError> {
-  let certificate = certificate.ok_or(RequestError::MissingCertificate)?;
-  let previous =
-    store.load(hostname, port).map_err(RequestError::CertificateStore)?;
+) -> Result<(), Error> {
+  let certificate = certificate.ok_or(Error::MissingCertificate)?;
+  let previous = store.load(hostname, port).map_err(Error::CertificateStore)?;
 
   match previous {
     Some(previous) if previous == certificate.as_ref() => Ok(()),
     Some(previous) if !previous_certificate_expired(&previous) =>
-      Err(RequestError::CertificateChanged {
-        hostname: hostname.to_owned(),
-        port,
-      }),
-    _ => store
-      .save(hostname, port, certificate)
-      .map_err(RequestError::CertificateStore),
+      Err(Error::CertificateChanged { hostname: hostname.to_owned(), port }),
+    _ =>
+      store.save(hostname, port, certificate).map_err(Error::CertificateStore),
   }
 }
 

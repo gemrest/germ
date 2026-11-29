@@ -4,7 +4,6 @@ use {
     trust::CertificateStore,
   },
   std::{
-    fmt,
     io::{self, Read, Write},
     net::{TcpStream, ToSocketAddrs},
     sync::Arc,
@@ -45,20 +44,8 @@ impl Write for DeadlineStream {
 // blocking client does the same for a timeout too large to represent.
 const LONGEST_TIMEOUT: Duration = Duration::from_secs(60 * 60 * 24 * 365 * 30);
 
-/// Marks an I/O error caused by the request deadline rather than the network.
-#[derive(Debug)]
-pub(super) struct DeadlineElapsed;
-
-impl fmt::Display for DeadlineElapsed {
-  fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-    formatter.write_str("Gemini request timed out")
-  }
-}
-
-impl std::error::Error for DeadlineElapsed {}
-
 fn timeout_error() -> io::Error {
-  io::Error::new(io::ErrorKind::TimedOut, DeadlineElapsed)
+  io::Error::new(io::ErrorKind::TimedOut, "Gemini request timed out")
 }
 
 fn remaining_time(deadline: Instant) -> io::Result<Duration> {
@@ -171,16 +158,36 @@ pub fn request_with_tofu(
 fn request_with_trust(
   url: &url::Url,
   options: &RequestOptions,
+  trust: TrustPolicy<'_>,
+) -> Result<Response, Error> {
+  let deadline = Instant::now() + options.timeout.min(LONGEST_TIMEOUT);
+
+  // The operating system can also time out a connection, so only a timeout
+  // after the deadline is the request's own.
+  request_before_deadline(url, options, trust, deadline).map_err(|error| {
+    match error {
+      Error::Io(error)
+        if error.kind() == io::ErrorKind::TimedOut
+          && remaining_time(deadline).is_err() =>
+        Error::Timeout,
+      error => error,
+    }
+  })
+}
+
+fn request_before_deadline(
+  url: &url::Url,
+  options: &RequestOptions,
   mut trust: TrustPolicy<'_>,
+  deadline: Instant,
 ) -> Result<Response, Error> {
   let target = RequestTarget::parse(url)?;
   let config = trust.client_config()?;
-  let deadline = Instant::now() + options.timeout.min(LONGEST_TIMEOUT);
   let mut connection_error =
     io::Error::new(io::ErrorKind::AddrNotAvailable, "No server address found");
   let mut connected_stream = None;
 
-  for address in (target.host, target.port).to_socket_addrs()? {
+  for address in (target.hostname, target.port).to_socket_addrs()? {
     match TcpStream::connect_timeout(&address, remaining_time(deadline)?) {
       Ok(stream) => {
         connected_stream = Some(stream);
@@ -192,13 +199,7 @@ fn request_with_trust(
   }
 
   let mut stream = DeadlineStream {
-    stream: connected_stream.ok_or_else(|| {
-      if remaining_time(deadline).is_err() {
-        timeout_error()
-      } else {
-        connection_error
-      }
-    })?,
+    stream: connected_stream.ok_or(connection_error)?,
     deadline,
   };
   let mut connection =
@@ -206,7 +207,7 @@ fn request_with_trust(
 
   connection.complete_io(&mut stream)?;
   trust.check_certificate(
-    target.host,
+    target.hostname,
     target.port,
     connection.peer_certificates().and_then(|chain| chain.first()),
   )?;
