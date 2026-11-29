@@ -11,6 +11,10 @@ jobs:
     steps:
       - name: Checkout 🛒
         uses: actions/checkout@v7
+      - name: Format 🎨
+        run: |
+          rustup toolchain install nightly --profile minimal --component rustfmt
+          cargo +nightly fmt --check
       - name: Test 🧪
         run: |
           cargo test
@@ -21,3 +25,7 @@ jobs:
           done
       - name: Clippy 📎
         run: cargo clippy --all-features --all-targets -- -D warnings
+      - name: Docs 📚
+        run: cargo doc --all-features --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
