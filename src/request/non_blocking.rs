@@ -112,15 +112,16 @@ async fn request_with_trust(
     let stream =
       tokio::net::TcpStream::connect((target.hostname, target.port)).await?;
     let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
-    let mut tls = connector.connect(target.server_name, stream).await?;
+    let mut tls = connector.connect(target.server_name.clone(), stream).await?;
     let cipher_suite = tls.get_ref().1.negotiated_cipher_suite();
 
-    trust.check_certificate(
+    let accepted = trust.check_certificate(
       target.hostname,
       target.port,
       tls.get_ref().1.peer_certificates().and_then(|chain| chain.first()),
     )?;
-    tls.write_all(target.request_line.as_bytes()).await?;
+
+    tls.write_all(target.request_line(accepted)).await?;
 
     let mut response_bytes = Vec::new();
 

@@ -135,11 +135,10 @@ impl ServerCertVerifier for TrustOnFirstUseVerifier {
 // provider cannot make the process-wide default ambiguous.
 fn crypto_provider() -> CryptoProvider { ring::default_provider() }
 
-/// Decides which server certificates a request accepts.
+pub struct CertificateAccepted(());
+
 pub enum TrustPolicy<'a> {
-  /// Accept certificates that chain to these certificate authorities.
   CertificateAuthorities(&'a RootCertStore),
-  /// Accept the certificate pinned in this store, pinning it on first use.
   TrustOnFirstUse(&'a mut dyn CertificateStore),
 }
 
@@ -161,18 +160,17 @@ impl TrustPolicy<'_> {
     })
   }
 
-  /// Checks the certificate presented after the handshake and before the
-  /// request URL is sent.
   pub fn check_certificate(
     &mut self,
     hostname: &str,
     port: u16,
     certificate: Option<&CertificateDer<'_>>,
-  ) -> Result<(), Error> {
+  ) -> Result<CertificateAccepted, Error> {
     match self {
-      Self::CertificateAuthorities(_) => Ok(()),
+      Self::CertificateAuthorities(_) => Ok(CertificateAccepted(())),
       Self::TrustOnFirstUse(store) =>
-        check_tofu(&mut **store, hostname, port, certificate),
+        check_tofu(&mut **store, hostname, port, certificate)
+          .map(|()| CertificateAccepted(())),
     }
   }
 }

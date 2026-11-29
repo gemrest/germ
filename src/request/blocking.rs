@@ -199,19 +199,21 @@ fn request_before_deadline(
     stream: connected_stream.ok_or(connection_error)?,
     deadline,
   };
-  let mut connection =
-    rustls::ClientConnection::new(Arc::new(config), target.server_name)?;
+  let mut connection = rustls::ClientConnection::new(
+    Arc::new(config),
+    target.server_name.clone(),
+  )?;
 
   connection.complete_io(&mut stream)?;
-  trust.check_certificate(
+
+  let accepted = trust.check_certificate(
     target.hostname,
     target.port,
     connection.peer_certificates().and_then(|chain| chain.first()),
   )?;
-
   let mut tls = rustls::Stream::new(&mut connection, &mut stream);
 
-  tls.write_all(target.request_line.as_bytes())?;
+  tls.write_all(target.request_line(accepted))?;
 
   let mut response_bytes = Vec::new();
 
