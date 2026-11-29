@@ -20,7 +20,15 @@ jobs:
           cargo test
           cargo test --all-features
           cargo test --no-default-features
-          for feature in ast blocking convert macros meta quick request; do
+          # Test each module feature alone; optional dependencies also appear
+          # as features but contain no modules of their own.
+          features=$(cargo metadata --no-deps --format-version 1 | jq -r '
+            .packages[0] as $package
+            | [$package.dependencies[] | select(.optional) | .rename // .name]
+              as $optional
+            | $package.features | keys[]
+            | select(. != "default" and (IN($optional[]) | not))')
+          for feature in $features; do
             cargo test --no-default-features --features "$feature"
           done
       - name: Clippy 📎
