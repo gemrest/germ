@@ -70,12 +70,15 @@ impl error::Error for Error {
 }
 
 impl From<io::Error> for Error {
-  // Both transports surface TLS failures and deadlines as I/O errors, so this
-  // recovers the specific error a caller can match on.
+  // TLS failures and the blocking client's deadline surface as I/O errors, so
+  // this recovers the specific error a caller can match on. Other timeouts
+  // come from the operating system and stay I/O errors.
   fn from(error: io::Error) -> Self {
-    if error.kind() == io::ErrorKind::TimedOut {
+    #[cfg(feature = "blocking")]
+    let Err(error) = error.downcast::<super::blocking::DeadlineElapsed>()
+    else {
       return Self::Timeout;
-    }
+    };
 
     match error.downcast::<rustls::Error>() {
       Ok(tls_error) => Self::Tls(tls_error),

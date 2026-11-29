@@ -4,6 +4,7 @@ use {
     trust::CertificateStore,
   },
   std::{
+    fmt,
     io::{self, Read, Write},
     net::{TcpStream, ToSocketAddrs},
     sync::Arc,
@@ -40,8 +41,24 @@ impl Write for DeadlineStream {
   fn flush(&mut self) -> io::Result<()> { self.stream.flush() }
 }
 
+// Tokio caps timer deadlines at about 30 years instead of failing, so the
+// blocking client does the same for a timeout too large to represent.
+const LONGEST_TIMEOUT: Duration = Duration::from_secs(60 * 60 * 24 * 365 * 30);
+
+/// Marks an I/O error caused by the request deadline rather than the network.
+#[derive(Debug)]
+pub(super) struct DeadlineElapsed;
+
+impl fmt::Display for DeadlineElapsed {
+  fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    formatter.write_str("Gemini request timed out")
+  }
+}
+
+impl std::error::Error for DeadlineElapsed {}
+
 fn timeout_error() -> io::Error {
-  io::Error::new(io::ErrorKind::TimedOut, "Gemini request timed out")
+  io::Error::new(io::ErrorKind::TimedOut, DeadlineElapsed)
 }
 
 fn remaining_time(deadline: Instant) -> io::Result<Duration> {
@@ -158,13 +175,7 @@ fn request_with_trust(
 ) -> Result<Response, Error> {
   let target = RequestTarget::parse(url)?;
   let config = trust.client_config()?;
-  let deadline =
-    Instant::now().checked_add(options.timeout).ok_or_else(|| {
-      io::Error::new(
-        io::ErrorKind::InvalidInput,
-        "Gemini request timeout is too large",
-      )
-    })?;
+  let deadline = Instant::now() + options.timeout.min(LONGEST_TIMEOUT);
   let mut connection_error =
     io::Error::new(io::ErrorKind::AddrNotAvailable, "No server address found");
   let mut connected_stream = None;
@@ -181,7 +192,13 @@ fn request_with_trust(
   }
 
   let mut stream = DeadlineStream {
-    stream: connected_stream.ok_or(connection_error)?,
+    stream: connected_stream.ok_or_else(|| {
+      if remaining_time(deadline).is_err() {
+        timeout_error()
+      } else {
+        connection_error
+      }
+    })?,
     deadline,
   };
   let mut connection =
