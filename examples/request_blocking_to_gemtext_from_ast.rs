@@ -24,11 +24,10 @@ fn main() -> anyhow::Result<()> {
     "Gemini response was not successful"
   );
 
-  let response_meta = response.meta();
-  let mime_type = response_meta.split(';').next().unwrap_or_default().trim();
+  let meta = germ::meta::Meta::from_string(response.meta());
 
   anyhow::ensure!(
-    mime_type.eq_ignore_ascii_case("text/gemini"),
+    meta.mime().trim().eq_ignore_ascii_case("text/gemini"),
     "Gemini response is not Gemtext"
   );
 
