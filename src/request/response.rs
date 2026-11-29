@@ -27,17 +27,13 @@ impl Response {
       .ok_or_else(|| malformed("Gemini response header has no CRLF"))?;
     let header_bytes = &response_bytes[..header_end];
 
-    if !(header_bytes.len() >= 3
-      && header_bytes[0].is_ascii_digit()
-      && header_bytes[1].is_ascii_digit()
-      && header_bytes[2] == b' ')
-    {
+    let [tens @ b'0'..=b'9', ones @ b'0'..=b'9', b' ', meta_bytes @ ..] =
+      header_bytes
+    else {
       return Err(malformed(
         "Gemini response header must begin with two digits and a space",
       ));
-    }
-
-    let meta_bytes = &header_bytes[3..];
+    };
 
     if meta_bytes.len() > MAX_META_BYTES {
       return Err(malformed(format!(
@@ -58,8 +54,7 @@ impl Response {
     let meta = std::str::from_utf8(meta_bytes)
       .map_err(|_| malformed("Gemini response meta is not valid UTF-8"))?
       .to_owned();
-    let status_code = i32::from(header_bytes[0] - b'0') * 10
-      + i32::from(header_bytes[1] - b'0');
+    let status_code = i32::from(tens - b'0') * 10 + i32::from(ones - b'0');
     let body_start = header_end + delimiter.len();
     let content = (body_start < response_bytes.len())
       .then(|| response_bytes[body_start..].to_vec());
