@@ -11,10 +11,10 @@ response metadata, and makes Gemini requests.
 
 ```toml
 [dependencies]
-germ = "0.7.0"
+germ = "0.7.1"
 
 # For Gemtext parsing only, use this instead.
-# germ = { version = "0.7.0", default-features = false, features = ["ast"] }
+# germ = { version = "0.7.1", default-features = false, features = ["ast"] }
 ```
 
 ### Features
