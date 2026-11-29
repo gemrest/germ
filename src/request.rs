@@ -4,6 +4,8 @@ use std::time::Duration;
 
 const MAX_REQUEST_URL_BYTES: usize = 1024;
 const DEFAULT_GEMINI_PORT: u16 = 1965;
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+const DEFAULT_MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
 mod response;
 mod status;
@@ -37,8 +39,8 @@ impl RequestOptions {
   const fn with_roots(root_certificates: rustls::RootCertStore) -> Self {
     Self {
       root_certificates,
-      timeout: Duration::from_secs(30),
-      max_response_bytes: 16 * 1024 * 1024,
+      timeout: DEFAULT_TIMEOUT,
+      max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES,
     }
   }
 
