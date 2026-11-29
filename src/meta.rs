@@ -116,7 +116,7 @@ impl Meta {
   /// );
   /// ```
   #[must_use]
-  pub fn from_string<'a>(meta: impl Into<std::borrow::Cow<'a, str>>) -> Self {
+  pub fn from_string<'a>(meta: impl Into<Cow<'a, str>>) -> Self {
     let meta = meta.into();
     let (mime, parameters_source) = meta.split_once(';').unwrap_or((&meta, ""));
     let mime = mime.trim().to_owned();
@@ -164,9 +164,8 @@ impl Meta {
   ///   "text/gemini",
   /// );
   /// ```
-  #[allow(clippy::missing_const_for_fn)]
   #[must_use]
-  pub fn mime(&self) -> Cow<'_, str> { Cow::Borrowed(&self.mime) }
+  pub fn mime(&self) -> &str { &self.mime }
 
   /// Returns mutable access to the MIME type.
   ///

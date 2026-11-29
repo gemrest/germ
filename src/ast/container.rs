@@ -212,7 +212,7 @@ impl Ast {
   ///   germ::ast::Ast::from_string(r#"=> gemini://gem.rest/ GemRest"#).inner();
   /// ```
   #[must_use]
-  pub const fn inner(&self) -> &Vec<Node> { &self.inner }
+  pub fn inner(&self) -> &[Node] { &self.inner }
 }
 
 fn push_marked_line(gemtext: &mut String, marker: &str, text: &str) {

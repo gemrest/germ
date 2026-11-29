@@ -1,4 +1,4 @@
-use {crate::request::Status, rustls::SupportedCipherSuite, std::borrow::Cow};
+use {crate::request::Status, rustls::SupportedCipherSuite};
 
 const MAX_META_BYTES: usize = 1024;
 
@@ -65,12 +65,11 @@ impl Response {
 
   /// Returns the status from the response header.
   #[must_use]
-  pub const fn status(&self) -> &Status { &self.status }
+  pub const fn status(&self) -> Status { self.status }
 
   /// Returns the header text after the status code, exactly as received.
-  #[allow(clippy::missing_const_for_fn)]
   #[must_use]
-  pub fn meta(&self) -> Cow<'_, str> { Cow::Borrowed(&self.meta) }
+  pub fn meta(&self) -> &str { &self.meta }
 
   /// Return the body as text, replacing invalid UTF-8 sequences.
   ///
@@ -90,11 +89,11 @@ impl Response {
 
   /// Returns the total response size in bytes, including the header.
   #[must_use]
-  pub const fn size(&self) -> &usize { &self.size }
+  pub const fn size(&self) -> usize { self.size }
 
   /// Returns the negotiated TLS cipher suite, when known.
   #[must_use]
-  pub const fn suite(&self) -> &Option<SupportedCipherSuite> { &self.suite }
+  pub const fn suite(&self) -> Option<SupportedCipherSuite> { self.suite }
 }
 
 #[cfg(test)]
@@ -110,7 +109,7 @@ mod tests {
 
     assert_eq!(response.meta(), " text/gemini");
     assert_eq!(response.content_bytes(), Some(b"hello".as_slice()));
-    assert_eq!(*response.size(), 22);
+    assert_eq!(response.size(), 22);
   }
 
   #[test]
@@ -141,7 +140,7 @@ mod tests {
   fn retains_unknown_response_status() {
     let response = Response::parse(b"29 text/gemini\r\nbody", None).unwrap();
 
-    assert_eq!(*response.status(), Status::Unknown(29));
+    assert_eq!(response.status(), Status::Unknown(29));
     assert_eq!(response.status().category(), Some(StatusCategory::Success));
     assert_eq!(response.content_bytes(), Some(b"body".as_slice()));
   }
