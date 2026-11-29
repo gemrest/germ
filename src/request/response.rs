@@ -27,12 +27,16 @@ impl Response {
       .ok_or_else(|| malformed("Gemini response header has no CRLF"))?;
     let header_bytes = &response_bytes[..header_end];
 
-    let [tens @ b'0'..=b'9', ones @ b'0'..=b'9', b' ', meta_bytes @ ..] =
-      header_bytes
-    else {
-      return Err(malformed(
-        "Gemini response header must begin with two digits and a space",
-      ));
+    let (tens, ones, meta_bytes) = match header_bytes {
+      [tens @ b'0'..=b'9', ones @ b'0'..=b'9', b' ', meta_bytes @ ..] =>
+        (tens, ones, meta_bytes),
+      // The Gemini specification lets failure and client certificate statuses
+      // omit both the space and the message.
+      [tens @ b'4'..=b'6', ones @ b'0'..=b'9'] => (tens, ones, &[][..]),
+      _ =>
+        return Err(malformed(
+          "Gemini response header must begin with two digits and a space",
+        )),
     };
 
     if meta_bytes.len() > MAX_META_BYTES {
@@ -131,8 +135,29 @@ mod tests {
       b"20 bad\nmeta\r\n",
       b"20 \xff\r\n",
       b"20 \xef\xbb\xbfmeta\r\n",
+      b"10\r\n",
+      b"20\r\n",
+      b"30\r\n",
+      b"70\r\n",
+      b"00\r\n",
+      b"4\r\n",
     ] {
       assert!(Response::parse(header, None).is_err(), "{header:?}");
+    }
+  }
+
+  #[test]
+  fn accepts_failure_headers_without_meta() {
+    for (header, status) in [
+      (b"40\r\n".as_slice(), Status::TemporaryFailure),
+      (b"51\r\n", Status::NotFound),
+      (b"62\r\n", Status::CertificateNotValid),
+    ] {
+      let response = Response::parse(header, None).unwrap();
+
+      assert_eq!(response.status(), status);
+      assert_eq!(response.meta(), "");
+      assert_eq!(response.content_bytes(), None);
     }
   }
 
