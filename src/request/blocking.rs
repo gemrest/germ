@@ -11,6 +11,10 @@ use {
   },
 };
 
+// Tokio caps timer deadlines at about 30 years instead of failing, so the
+// blocking client does the same for a timeout too large to represent.
+const LONGEST_TIMEOUT: Duration = Duration::from_secs(60 * 60 * 24 * 365 * 30);
+
 // Recompute the timeout before each TLS read and write so partial I/O shares
 // one request deadline.
 struct DeadlineStream {
@@ -40,25 +44,18 @@ impl Write for DeadlineStream {
   fn flush(&mut self) -> io::Result<()> { self.stream.flush() }
 }
 
-// Tokio caps timer deadlines at about 30 years instead of failing, so the
-// blocking client does the same for a timeout too large to represent.
-const LONGEST_TIMEOUT: Duration = Duration::from_secs(60 * 60 * 24 * 365 * 30);
-
-fn timeout_error() -> io::Error {
-  io::Error::new(io::ErrorKind::TimedOut, "Gemini request timed out")
-}
-
 fn remaining_time(deadline: Instant) -> io::Result<Duration> {
   deadline
     .checked_duration_since(Instant::now())
     .filter(|duration| !duration.is_zero())
-    .ok_or_else(timeout_error)
+    .ok_or_else(|| io::ErrorKind::TimedOut.into())
 }
 
+// A socket timeout reports `WouldBlock` on some platforms and `TimedOut` on
+// others.
 fn normalize_timeout(error: io::Error) -> io::Error {
-  if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
-  {
-    timeout_error()
+  if error.kind() == io::ErrorKind::WouldBlock {
+    io::ErrorKind::TimedOut.into()
   } else {
     error
   }
