@@ -80,35 +80,9 @@ impl Renderer for () {}
 /// [`Renderer::render_node`] delegates to Germ's standard rendering.
 #[must_use]
 pub fn from_ast(source: &Ast, renderer: &mut impl Renderer) -> String {
-  render(source.inner(), renderer)
-}
-
-/// Parses Gemtext and renders it with the supplied hooks.
-#[must_use]
-pub fn from_string(
-  source: impl AsRef<str>,
-  renderer: &mut impl Renderer,
-) -> String {
-  from_ast(&Ast::from_string(source), renderer)
-}
-
-fn push_escaped(html: &mut String, value: &str) {
-  for character in value.chars() {
-    match character {
-      '&' => html.push_str("&amp;"),
-      '<' => html.push_str("&lt;"),
-      '>' => html.push_str("&gt;"),
-      '"' => html.push_str("&quot;"),
-      '\'' => html.push_str("&#39;"),
-      _ => html.push(character),
-    }
-  }
-}
-
-fn render(source: &[Node], renderer: &mut impl Renderer) -> String {
   let mut html = String::new();
 
-  for node in source {
+  for node in source.inner() {
     if renderer.render_node(node, &mut html) {
       continue;
     }
@@ -187,4 +161,26 @@ fn render(source: &[Node], renderer: &mut impl Renderer) -> String {
   renderer.finish(&mut html);
 
   html
+}
+
+/// Parses Gemtext and renders it with the supplied hooks.
+#[must_use]
+pub fn from_string(
+  source: impl AsRef<str>,
+  renderer: &mut impl Renderer,
+) -> String {
+  from_ast(&Ast::from_string(source), renderer)
+}
+
+fn push_escaped(html: &mut String, value: &str) {
+  for character in value.chars() {
+    match character {
+      '&' => html.push_str("&amp;"),
+      '<' => html.push_str("&lt;"),
+      '>' => html.push_str("&gt;"),
+      '"' => html.push_str("&quot;"),
+      '\'' => html.push_str("&#39;"),
+      _ => html.push(character),
+    }
+  }
 }
