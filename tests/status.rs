@@ -43,7 +43,9 @@ mod test {
     let invalid_url = Url::parse("gemini://").unwrap();
     let result = germ::request::blocking::request(&invalid_url);
 
-    assert!(result.is_err());
-    assert!(result.unwrap_err().to_string().contains("missing domain"));
+    assert!(matches!(
+      result,
+      Err(germ::request::Error::InvalidUrl(reason)) if reason.contains("no domain")
+    ));
   }
 }

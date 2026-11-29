@@ -85,7 +85,7 @@ impl<'url> RequestTarget<'url> {
   fn parse(url: &'url url::Url) -> Result<Self, Error> {
     let request_line = request_line(url)?;
     let hostname =
-      url.domain().ok_or_else(|| invalid_url("Invalid URL: missing domain"))?;
+      url.domain().ok_or_else(|| invalid_url("Gemini URL has no domain"))?;
     let server_name = ServerName::try_from(hostname.to_owned())
       .map_err(|_| invalid_url("Gemini URL host is not a valid DNS name"))?;
 

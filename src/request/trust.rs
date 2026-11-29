@@ -189,14 +189,14 @@ fn check_tofu(
 
   match pinned_certificate {
     Some(pinned) if pinned == certificate.as_ref() => Ok(()),
-    Some(pinned) if !previous_certificate_expired(&pinned) =>
+    Some(pinned) if !pinned_certificate_expired(&pinned) =>
       Err(Error::CertificateChanged { hostname: hostname.to_owned(), port }),
     Some(_) | None =>
       store.save(hostname, port, certificate).map_err(Error::CertificateStore),
   }
 }
 
-fn previous_certificate_expired(certificate: &[u8]) -> bool {
+fn pinned_certificate_expired(certificate: &[u8]) -> bool {
   let Ok(certificate) = x509_cert::Certificate::from_der(certificate) else {
     return false;
   };
