@@ -41,9 +41,9 @@ impl fmt::Display for Error {
     match self {
       Self::InvalidUrl(reason) | Self::MalformedResponse(reason) =>
         formatter.write_str(reason),
-      Self::Io(error) => error.fmt(formatter),
+      Self::Io(_) => formatter.write_str("Gemini request I/O failed"),
       Self::Timeout => formatter.write_str("Gemini request timed out"),
-      Self::Tls(error) => error.fmt(formatter),
+      Self::Tls(_) => formatter.write_str("Gemini TLS connection failed"),
       Self::MissingCertificate =>
         formatter.write_str("Gemini server did not provide a certificate"),
       Self::CertificateChanged { hostname, port } => write!(
@@ -61,10 +61,8 @@ impl fmt::Display for Error {
 impl error::Error for Error {
   fn source(&self) -> Option<&(dyn error::Error + 'static)> {
     match self {
-      // These variants display their inner error's message, so its source is
-      // theirs too, and chain printers do not repeat the message.
-      Self::Io(error) => error.source(),
-      Self::Tls(error) => error.source(),
+      Self::Io(error) => Some(error),
+      Self::Tls(error) => Some(error),
       Self::CertificateStore(error) => Some(error.as_ref()),
       _ => None,
     }
