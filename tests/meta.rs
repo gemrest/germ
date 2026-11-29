@@ -115,4 +115,12 @@ mod test {
     assert_eq!(meta.parameters().len(), 1);
     assert_eq!(meta.parameters().get("valid").map(String::as_str), Some("yes"));
   }
+
+  #[test]
+  fn meta_trims_mime_whitespace() {
+    assert_eq!(
+      Meta::from_string(" text/gemini ; lang=en").mime(),
+      "text/gemini"
+    );
+  }
 }

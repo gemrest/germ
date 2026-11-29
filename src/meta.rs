@@ -104,7 +104,8 @@ impl Meta {
   #[must_use]
   pub fn new() -> Self { Self::default() }
 
-  /// Parses a MIME type and its semicolon-separated parameters.
+  /// Parses a MIME type and its semicolon-separated parameters. Whitespace
+  /// around the MIME type is removed.
   ///
   /// # Example
   ///
@@ -118,7 +119,7 @@ impl Meta {
   pub fn from_string<'a>(meta: impl Into<std::borrow::Cow<'a, str>>) -> Self {
     let meta = meta.into();
     let (mime, parameters_source) = meta.split_once(';').unwrap_or((&meta, ""));
-    let mime = mime.to_owned();
+    let mime = mime.trim().to_owned();
     let mut parameters = HashMap::new();
     let mut parameter_start = 0;
     let mut quoted = false;
