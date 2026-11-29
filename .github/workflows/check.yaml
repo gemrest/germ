@@ -22,14 +22,12 @@ jobs:
           cargo test
           cargo test --all-features
           cargo test --no-default-features
-          # Test each module feature alone; optional dependencies also appear
-          # as features but contain no modules of their own.
           features=$(cargo metadata --no-deps --format-version 1 | jq -r '
             .packages[0] as $package
             | [$package.dependencies[] | select(.optional) | .rename // .name]
-              as $optional
+              as $dependency_features
             | $package.features | keys[]
-            | select(. != "default" and (IN($optional[]) | not))')
+            | select(. != "default" and (IN($dependency_features[]) | not))')
           test -n "$features"
           for feature in $features; do
             cargo test --no-default-features --features "$feature"
