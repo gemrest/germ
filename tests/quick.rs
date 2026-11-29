@@ -6,13 +6,13 @@ mod test {
 
   #[test]
   fn all_heading_levels() {
-    assert_eq!(heading("Soup", &germ::quick::HeadingLevel::One), "# Soup");
+    assert_eq!(heading("Soup", germ::quick::HeadingLevel::One), "# Soup");
     assert_eq!(
-      heading("Vegetables", &germ::quick::HeadingLevel::Two),
+      heading("Vegetables", germ::quick::HeadingLevel::Two),
       "## Vegetables"
     );
     assert_eq!(
-      heading("Fruits", &germ::quick::HeadingLevel::Three),
+      heading("Fruits", germ::quick::HeadingLevel::Three),
       "### Fruits"
     );
   }
@@ -51,5 +51,13 @@ mod test {
       quick::preformatted_text("Vegetables", Some("Fruits")),
       "```Fruits\nVegetables\n```"
     );
+  }
+
+  #[test]
+  fn builders_match_the_ast_serialiser_on_edge_cases() {
+    assert_eq!(heading("", germ::quick::HeadingLevel::One), "#");
+    assert_eq!(quick::block_quote(""), ">");
+    assert_eq!(quick::preformatted_text("Soup\n", None), "```\nSoup\n```");
+    assert_eq!(quick::preformatted_text("", None), "```\n```");
   }
 }

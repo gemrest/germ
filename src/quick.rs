@@ -1,56 +1,37 @@
-//! Build individual Gemtext lines.
+//! Build individual Gemtext lines through the AST serialiser.
 
-/// The level of a Gemtext heading line.
-pub enum HeadingLevel {
-  /// A `#` heading.
-  One,
-  /// A `##` heading.
-  Two,
-  /// A `###` heading.
-  Three,
-}
+pub use crate::ast::HeadingLevel;
+use crate::ast::Node;
 
 /// Builds a heading line at the given level.
 #[must_use]
-pub fn heading(
-  text: &(impl ToString + ?Sized),
-  level: &HeadingLevel,
-) -> String {
-  format!(
-    "{} {}",
-    match level {
-      HeadingLevel::One => "#",
-      HeadingLevel::Two => "##",
-      HeadingLevel::Three => "###",
-    },
-    text.to_string()
-  )
+pub fn heading(text: &(impl ToString + ?Sized), level: HeadingLevel) -> String {
+  Node::Heading { level, text: text.to_string() }.to_gemtext()
 }
 
 /// Builds a single list item line.
 #[must_use]
 pub fn list_item(text: &(impl ToString + ?Sized)) -> String {
-  format!("* {}", text.to_string())
+  list_items(&[text])
 }
 
 /// Builds consecutive list item lines separated by line feeds.
 #[must_use]
 pub fn list_items(items: &[&(impl ToString + ?Sized)]) -> String {
-  items.iter().map(|item| list_item(*item)).collect::<Vec<_>>().join("\n")
+  Node::List(items.iter().map(|item| item.to_string()).collect()).to_gemtext()
 }
 
 /// Builds a link line with a URL and an optional label.
 #[must_use]
 pub fn link(url: &(impl ToString + ?Sized), label: Option<&str>) -> String {
-  let url = url.to_string();
-
-  label.map_or_else(|| format!("=> {url}"), |label| format!("=> {url} {label}"))
+  Node::Link { to: url.to_string(), text: label.map(str::to_owned) }
+    .to_gemtext()
 }
 
 /// Builds a blockquote line.
 #[must_use]
 pub fn block_quote(text: &(impl ToString + ?Sized)) -> String {
-  format!("> {}", text.to_string())
+  Node::Blockquote(text.to_string()).to_gemtext()
 }
 
 /// Builds a closed preformatted block with optional alt text.
@@ -59,5 +40,9 @@ pub fn preformatted_text(
   text: &(impl ToString + ?Sized),
   alt_text: Option<&str>,
 ) -> String {
-  format!("```{}\n{}\n```", alt_text.unwrap_or(""), text.to_string())
+  Node::PreformattedText {
+    alt_text: alt_text.map(str::to_owned),
+    text:     text.to_string(),
+  }
+  .to_gemtext()
 }

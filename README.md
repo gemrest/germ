@@ -30,7 +30,7 @@ germ = "0.6.1"
 | `macros`   | Gemtext and conversion macros       |
 | `quick`    | Build individual Gemtext lines      |
 
-`convert` enables `ast`; `macros` enables `ast` and `convert`.
+`convert` and `quick` enable `ast`; `macros` enables `ast` and `convert`.
 
 Requests use CA verification by default. For trust on first use, pass a
 `CertificateStore` to `request_with_tofu`; a `HashMap<(String, u16), Vec<u8>>`

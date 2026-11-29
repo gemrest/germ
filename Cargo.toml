@@ -22,7 +22,7 @@ default = ["ast", "convert", "meta", "request"]
 macros = ["ast", "convert"]
 meta = []
 request = ["rustls", "webpki-roots", "x509-cert", "url", "anyhow", "tokio", "tokio-rustls"]
-quick = []
+quick = ["ast"]
 
 [[example]]
 name = "ast"
