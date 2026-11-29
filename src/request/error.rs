@@ -50,8 +50,8 @@ impl fmt::Display for Error {
         formatter,
         "Gemini server certificate changed for {hostname}:{port}"
       ),
-      Self::CertificateStore(error) =>
-        write!(formatter, "Gemini certificate store failed: {error}"),
+      Self::CertificateStore(_) =>
+        formatter.write_str("Gemini certificate store failed"),
       Self::ResponseTooLarge { limit_bytes } =>
         write!(formatter, "Gemini response exceeds {limit_bytes} bytes"),
     }
@@ -61,8 +61,10 @@ impl fmt::Display for Error {
 impl error::Error for Error {
   fn source(&self) -> Option<&(dyn error::Error + 'static)> {
     match self {
-      Self::Io(error) => Some(error),
-      Self::Tls(error) => Some(error),
+      // These variants display their inner error's message, so its source is
+      // theirs too, and chain printers do not repeat the message.
+      Self::Io(error) => error.source(),
+      Self::Tls(error) => error.source(),
       Self::CertificateStore(error) => Some(error.as_ref()),
       _ => None,
     }

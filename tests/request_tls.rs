@@ -438,7 +438,10 @@ fn tofu_rejects_store_failure_before_sending_url(client: Client) {
     client.request_with_tofu(&url, &mut SaveRejectingCertificates).unwrap_err();
 
   assert!(matches!(error, Error::CertificateStore(_)), "{error:?}");
-  assert!(error.to_string().contains("rejected save"));
+  assert!(
+    std::error::Error::source(&error)
+      .is_some_and(|source| source.to_string().contains("rejected save"))
+  );
   assert_no_request_sent(server);
 }
 
