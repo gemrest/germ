@@ -2,7 +2,7 @@
 
 use {
   super::safe_link_target,
-  crate::ast::{Ast, Node},
+  crate::ast::{Ast, HeadingLevel, Node},
 };
 
 /// Hooks for formatting content and rendering nodes with caller-owned state.
@@ -111,10 +111,9 @@ pub fn from_ast(source: &Ast, renderer: &mut impl Renderer) -> String {
 
       Node::Heading { level, text } => {
         let tag = match level {
-          1 => "h1",
-          2 => "h2",
-          3 => "h3",
-          _ => "p",
+          HeadingLevel::One => "h1",
+          HeadingLevel::Two => "h2",
+          HeadingLevel::Three => "h3",
         };
 
         html.push('<');

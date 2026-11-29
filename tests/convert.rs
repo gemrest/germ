@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test {
   use germ::{
-    ast::{Ast, Node},
+    ast::{Ast, HeadingLevel, Node},
     convert::{Target, from_ast, from_string},
   };
   #[cfg(feature = "macros")] use germ::{gemini_to_html, gemini_to_md};
@@ -23,7 +23,7 @@ mod test {
     let hostile = "<&>\"'".to_owned();
     let ast = Ast::from_nodes(vec![
       Node::Text(hostile.clone()),
-      Node::Heading { level: 1, text: hostile.clone() },
+      Node::Heading { level: HeadingLevel::One, text: hostile.clone() },
       Node::List(vec![hostile.clone()]),
       Node::Blockquote(hostile.clone()),
       Node::PreformattedText { alt_text: None, text: hostile },
@@ -134,7 +134,7 @@ mod test {
     let literal = "<script>*bold* &copy; 1. item ![image](x)".to_owned();
     let ast = Ast::from_nodes(vec![
       Node::Text(literal.clone()),
-      Node::Heading { level: 1, text: literal.clone() },
+      Node::Heading { level: HeadingLevel::One, text: literal.clone() },
       Node::List(vec![literal.clone()]),
       Node::Blockquote(literal),
     ]);

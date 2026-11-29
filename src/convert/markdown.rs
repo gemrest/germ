@@ -1,4 +1,8 @@
-use {super::safe_link_target, crate::ast::Node, std::fmt::Write};
+use {
+  super::safe_link_target,
+  crate::ast::{HeadingLevel, Node},
+  std::fmt::Write,
+};
 
 const BACKSLASH_ESCAPED_CHARACTERS: &str = r"\`*_[]<>&|~!#+-=.)";
 
@@ -65,10 +69,9 @@ pub fn convert(source: &[Node]) -> String {
       }
       Node::Heading { level, text } => {
         markdown.push_str(match level {
-          1 => "# ",
-          2 => "## ",
-          3 => "### ",
-          _ => " ",
+          HeadingLevel::One => "# ",
+          HeadingLevel::Two => "## ",
+          HeadingLevel::Three => "### ",
         });
         push_escaped_text(&mut markdown, text);
         markdown.push('\n');

@@ -1,4 +1,4 @@
-use super::Node;
+use super::{HeadingLevel, Node};
 
 /// A parsed Gemtext document.
 ///
@@ -150,7 +150,7 @@ impl Ast {
         }
 
         Node::Heading { level, text } =>
-          push_marked_line(&mut gemtext, &"#".repeat(*level), text),
+          push_marked_line(&mut gemtext, level.marker(), text),
 
         Node::List(items) => {
           for (item_index, item) in items.iter().enumerate() {
@@ -243,15 +243,19 @@ fn parse_line(line: &str) -> Node {
     return parse_link(link_content);
   }
 
-  if line.starts_with('#') {
-    let level = line.bytes().take_while(|byte| *byte == b'#').count();
+  let heading_level =
+    match line.bytes().take_while(|byte| *byte == b'#').count() {
+      1 => Some(HeadingLevel::One),
+      2 => Some(HeadingLevel::Two),
+      3 => Some(HeadingLevel::Three),
+      _ => None,
+    };
 
-    if level <= 3 {
-      return Node::Heading {
-        level,
-        text: after_optional_whitespace(&line[level..]).to_owned(),
-      };
-    }
+  if let Some(level) = heading_level {
+    return Node::Heading {
+      level,
+      text: after_optional_whitespace(&line[level.marker().len()..]).to_owned(),
+    };
   }
 
   if let Some(quote) = line.strip_prefix('>') {

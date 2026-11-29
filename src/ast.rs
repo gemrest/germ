@@ -5,4 +5,7 @@ mod node;
 
 #[cfg(feature = "macros")] mod macros;
 
-pub use {container::Ast, node::Node};
+pub use {
+  container::Ast,
+  node::{HeadingLevel, Node},
+};

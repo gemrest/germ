@@ -45,8 +45,8 @@ pub enum Node {
   /// ### This is a sub-sub-heading
   /// ```
   Heading {
-    /// The level of a heading, from 1 to 3
-    level: usize,
+    /// The level of a heading
+    level: HeadingLevel,
     /// The text of a heading
     text:  String,
   },
@@ -92,6 +92,27 @@ pub enum Node {
   },
   /// An empty line.
   Whitespace,
+}
+
+/// The level of a Gemtext heading line.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum HeadingLevel {
+  /// A `#` heading.
+  One,
+  /// A `##` heading.
+  Two,
+  /// A `###` heading.
+  Three,
+}
+
+impl HeadingLevel {
+  pub(super) const fn marker(self) -> &'static str {
+    match self {
+      Self::One => "#",
+      Self::Two => "##",
+      Self::Three => "###",
+    }
+  }
 }
 
 impl Node {

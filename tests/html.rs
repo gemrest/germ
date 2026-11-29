@@ -1,7 +1,7 @@
 #![cfg(feature = "convert")]
 
 use germ::{
-  ast::{Ast, Node},
+  ast::{Ast, HeadingLevel, Node},
   convert::{
     self, Target,
     html::{self, Renderer},
@@ -21,10 +21,9 @@ fn default_hooks_preserve_existing_output() {
       to:   "javascript:alert(1)".to_owned(),
       text: Some("Unsafe <link>".to_owned()),
     },
-    Node::Heading { level: 1, text: "First".to_owned() },
-    Node::Heading { level: 2, text: "Second".to_owned() },
-    Node::Heading { level: 3, text: "Third".to_owned() },
-    Node::Heading { level: 4, text: "Other".to_owned() },
+    Node::Heading { level: HeadingLevel::One, text: "First".to_owned() },
+    Node::Heading { level: HeadingLevel::Two, text: "Second".to_owned() },
+    Node::Heading { level: HeadingLevel::Three, text: "Third".to_owned() },
     Node::List(vec!["One".to_owned(), "<&>".to_owned()]),
     Node::List(vec![]),
     Node::Blockquote("Quote <&>".to_owned()),
@@ -39,7 +38,7 @@ fn default_hooks_preserve_existing_output() {
     "<a href=\"/next?one=1&amp;two=&quot;2&quot;\">Next &lt;page&gt;</a><br>",
     "<a href=\"/unlabelled\">/unlabelled</a><br>",
     "Unsafe &lt;link&gt;<br>",
-    "<h1>First</h1><h2>Second</h2><h3>Third</h3><p>Other</p>",
+    "<h1>First</h1><h2>Second</h2><h3>Third</h3>",
     "<ul><li>One</li><li>&lt;&amp;&gt;</li></ul><ul></ul>",
     "<blockquote>Quote &lt;&amp;&gt;</blockquote><pre>&lt;code&gt;\n</pre>",
   );
@@ -70,10 +69,9 @@ impl Renderer for InlineFormatter {
 fn customizes_text_across_node_types() {
   let source = Ast::from_nodes(vec![
     Node::Text("Text".to_owned()),
-    Node::Heading { level: 1, text: "First".to_owned() },
-    Node::Heading { level: 2, text: "Second".to_owned() },
-    Node::Heading { level: 3, text: "Third".to_owned() },
-    Node::Heading { level: 4, text: "Other".to_owned() },
+    Node::Heading { level: HeadingLevel::One, text: "First".to_owned() },
+    Node::Heading { level: HeadingLevel::Two, text: "Second".to_owned() },
+    Node::Heading { level: HeadingLevel::Three, text: "Third".to_owned() },
     Node::List(vec!["One".to_owned(), "Two".to_owned()]),
     Node::Blockquote("Quote".to_owned()),
     Node::Link { to: "/next".to_owned(), text: Some("Next".to_owned()) },
@@ -95,7 +93,7 @@ fn customizes_text_across_node_types() {
     result,
     concat!(
       "<p><em>Text</em></p><h1><em>First</em></h1>",
-      "<h2><em>Second</em></h2><h3><em>Third</em></h3><p><em>Other</em></p>",
+      "<h2><em>Second</em></h2><h3><em>Third</em></h3>",
       "<ul><li><em>One</em></li><li><em>Two</em></li></ul>",
       "<blockquote><em>Quote</em></blockquote>",
       "<a href=\"/next\"><em>Next</em></a><br>",
@@ -108,7 +106,6 @@ fn customizes_text_across_node_types() {
     "First",
     "Second",
     "Third",
-    "Other",
     "One",
     "Two",
     "Quote",

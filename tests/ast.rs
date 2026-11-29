@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod test {
-  use germ::ast::{Ast, Node};
+  use germ::ast::{Ast, HeadingLevel, Node};
 
   const EXAMPLE_GEMTEXT: &str = include_str!("../examples/example.gmi");
 
@@ -83,7 +83,7 @@ mod test {
     assert_eq!(ast.inner().len(), 1);
 
     if let Node::Heading { level, text } = ast.inner().first().unwrap() {
-      assert_eq!(level, &1);
+      assert_eq!(level, &HeadingLevel::One);
       assert_eq!(text, "Hello, 世界!");
     } else {
       panic!("Expected heading node");
@@ -94,7 +94,7 @@ mod test {
     assert_eq!(ast.inner().len(), 1);
 
     if let Node::Heading { level, text } = ast.inner().first().unwrap() {
-      assert_eq!(level, &3);
+      assert_eq!(level, &HeadingLevel::Three);
       assert_eq!(text, "");
     } else {
       panic!("Expected heading node");
