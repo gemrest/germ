@@ -220,5 +220,5 @@ fn request_before_deadline(
   Read::take(&mut tls, options.read_limit_bytes())
     .read_to_end(&mut response_bytes)?;
 
-  options.parse_response(&response_bytes, tls.conn.negotiated_cipher_suite())
+  options.parse_response(response_bytes, tls.conn.negotiated_cipher_suite())
 }

@@ -55,7 +55,7 @@ impl RequestOptions {
 
   fn parse_response(
     &self,
-    response_bytes: &[u8],
+    response_bytes: Vec<u8>,
     cipher_suite: Option<rustls::SupportedCipherSuite>,
   ) -> Result<Response, Error> {
     if response_bytes.len() > self.max_response_bytes {

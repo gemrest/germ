@@ -130,7 +130,7 @@ async fn request_with_trust(
       .read_to_end(&mut response_bytes)
       .await?;
 
-    options.parse_response(&response_bytes, cipher_suite)
+    options.parse_response(response_bytes, cipher_suite)
   })
   .await
   .map_err(|_| Error::Timeout)?

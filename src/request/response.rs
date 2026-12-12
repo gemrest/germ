@@ -1,6 +1,7 @@
 use {
   crate::request::{Error, Status},
   rustls::SupportedCipherSuite,
+  std::ops::Range,
 };
 
 const MAX_META_BYTES: usize = 1024;
@@ -8,16 +9,16 @@ const MAX_META_BYTES: usize = 1024;
 /// A Gemini response header, body, and connection details.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Response {
-  status:  Status,
-  meta:    String,
-  content: Option<Vec<u8>>,
-  size:    usize,
-  suite:   Option<SupportedCipherSuite>,
+  status: Status,
+  meta:   String,
+  bytes:  Vec<u8>,
+  body:   Range<usize>,
+  suite:  Option<SupportedCipherSuite>,
 }
 
 impl Response {
   pub(crate) fn parse(
-    response_bytes: &[u8],
+    response_bytes: Vec<u8>,
     cipher_suite: Option<SupportedCipherSuite>,
   ) -> Result<Self, Error> {
     let delimiter = b"\r\n";
@@ -59,15 +60,13 @@ impl Response {
       .map_err(|_| malformed("Gemini response meta is not valid UTF-8"))?
       .to_owned();
     let status_code = i32::from(tens - b'0') * 10 + i32::from(ones - b'0');
-    let body_start = header_end + delimiter.len();
-    let content = (body_start < response_bytes.len())
-      .then(|| response_bytes[body_start..].to_vec());
+    let body = header_end + delimiter.len()..response_bytes.len();
 
     Ok(Self {
       status: Status::from(status_code),
       meta,
-      content,
-      size: response_bytes.len(),
+      bytes: response_bytes,
+      body,
       suite: cipher_suite,
     })
   }
@@ -87,18 +86,21 @@ impl Response {
   #[must_use]
   pub fn content(&self) -> Option<String> {
     self
-      .content
-      .as_ref()
-      .map(|content| String::from_utf8_lossy(content).to_string())
+      .content_bytes()
+      .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
   }
 
   /// Returns the body bytes, or `None` when the response has no body.
   #[must_use]
-  pub fn content_bytes(&self) -> Option<&[u8]> { self.content.as_deref() }
+  pub fn content_bytes(&self) -> Option<&[u8]> {
+    let body = &self.bytes[self.body.clone()];
+
+    (!body.is_empty()).then_some(body)
+  }
 
   /// Returns the total response size in bytes, including the header.
   #[must_use]
-  pub const fn size(&self) -> usize { self.size }
+  pub const fn size(&self) -> usize { self.body.end }
 
   /// Returns the negotiated TLS cipher suite, when known.
   #[must_use]
@@ -118,7 +120,8 @@ mod tests {
 
   #[test]
   fn parses_header_and_body_without_changing_meta() {
-    let response = Response::parse(b"20  text/gemini\r\nhello", None).unwrap();
+    let response =
+      Response::parse(b"20  text/gemini\r\nhello".to_vec(), None).unwrap();
 
     assert_eq!(response.meta(), " text/gemini");
     assert_eq!(response.content_bytes(), Some(b"hello".as_slice()));
@@ -142,7 +145,7 @@ mod tests {
       b"00\r\n",
       b"4\r\n",
     ] {
-      assert!(Response::parse(header, None).is_err(), "{header:?}");
+      assert!(Response::parse(header.to_vec(), None).is_err(), "{header:?}");
     }
   }
 
@@ -153,7 +156,7 @@ mod tests {
       (b"51\r\n", Status::NotFound),
       (b"62\r\n", Status::CertificateNotValid),
     ] {
-      let response = Response::parse(header, None).unwrap();
+      let response = Response::parse(header.to_vec(), None).unwrap();
 
       assert_eq!(response.status(), status);
       assert_eq!(response.meta(), "");
@@ -166,13 +169,14 @@ mod tests {
     let accepted = format!("20 {}\r\n", "a".repeat(MAX_META_BYTES));
     let rejected = format!("20 {}\r\n", "a".repeat(MAX_META_BYTES + 1));
 
-    assert!(Response::parse(accepted.as_bytes(), None).is_ok());
-    assert!(Response::parse(rejected.as_bytes(), None).is_err());
+    assert!(Response::parse(accepted.into_bytes(), None).is_ok());
+    assert!(Response::parse(rejected.into_bytes(), None).is_err());
   }
 
   #[test]
   fn retains_unknown_response_status() {
-    let response = Response::parse(b"29 text/gemini\r\nbody", None).unwrap();
+    let response =
+      Response::parse(b"29 text/gemini\r\nbody".to_vec(), None).unwrap();
 
     assert_eq!(response.status(), Status::Unknown(29));
     assert_eq!(response.status().category(), Some(StatusCategory::Success));
