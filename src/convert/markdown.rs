@@ -46,8 +46,12 @@ fn push_escaped_destination(markdown: &mut String, target: &str) {
 
 pub fn convert(source: &[Node]) -> String {
   let mut markdown = String::new();
+  let mut nodes = source
+    .iter()
+    .filter(|node| !matches!(node, Node::List(items) if items.is_empty()))
+    .peekable();
 
-  for node in source {
+  while let Some(node) = nodes.next() {
     match node {
       Node::Text(text) => {
         push_escaped_text(&mut markdown, text);
@@ -115,6 +119,22 @@ pub fn convert(source: &[Node]) -> String {
         markdown.push('\n');
       }
       Node::Whitespace => markdown.push('\n'),
+    }
+
+    // CommonMark can continue a list or quote with plain text, or interpret
+    // an empty list marker as a heading underline.
+    let needs_blank_line = match (node, nodes.peek()) {
+      (
+        Node::List(_) | Node::Blockquote(_),
+        Some(Node::Text(_) | Node::Link { .. }),
+      ) => true,
+      (Node::Text(_) | Node::Link { .. }, Some(Node::List(items))) =>
+        items.first().is_some_and(String::is_empty),
+      _ => false,
+    };
+
+    if needs_blank_line {
+      markdown.push('\n');
     }
   }
 

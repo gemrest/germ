@@ -227,6 +227,31 @@ mod test {
   }
 
   #[test]
+  fn markdown_keeps_following_lines_outside_lists_and_quotes() {
+    let document = Ast::from_nodes(vec![
+      Node::List(Vec::new()),
+      Node::Text("plain".to_owned()),
+    ]);
+
+    assert_eq!(from_ast(&document, &Target::Markdown), "plain\n");
+    assert_eq!(
+      from_string("* item\n=> / Home\n> quote\nplain", &Target::Markdown),
+      "- item\n\n[Home](/)\n> quote\n\nplain\n"
+    );
+  }
+
+  #[test]
+  fn markdown_keeps_empty_list_items_from_underlining_headings() {
+    assert_eq!(
+      from_string(
+        "> quote\nplain\n* \n=> / Home\n* \n* two",
+        &Target::Markdown
+      ),
+      "> quote\n\nplain\n\n- \n\n[Home](/)\n\n- \n- two\n"
+    );
+  }
+
+  #[test]
   fn markdown_separates_a_fenced_block_from_following_text() {
     assert_eq!(
       from_string("```\ncode\n```\nafter", &Target::Markdown),
