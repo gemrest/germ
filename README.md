@@ -11,7 +11,7 @@ or render it as HTML or Markdown.
 
 ```toml
 [dependencies]
-germ = "0.7.1"
+germ = "0.7.2"
 ```
 
 ```rust
@@ -30,7 +30,7 @@ To parse and write Gemtext without extra dependencies, enable only `ast`.
 
 ```toml
 [dependencies]
-germ = { version = "0.7.1", default-features = false, features = ["ast"] }
+germ = { version = "0.7.2", default-features = false, features = ["ast"] }
 ```
 
 | Feature    | Description                         |
