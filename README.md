@@ -4,20 +4,34 @@
 [![docs.rs](https://docs.rs/germ/badge.svg)](https://docs.rs/germ)
 [![github.com](https://github.com/gemrest/germ/actions/workflows/check.yaml/badge.svg?branch=main)](https://github.com/gemrest/germ/actions/workflows/check.yaml)
 
-Germ parses and generates Gemtext, converts it to HTML or Markdown, handles
-response metadata, and makes Gemini requests.
+Germ is a Gemini client and Gemtext parser for Rust. It can write Gemtext
+or render it as HTML or Markdown.
 
 ## Usage
 
 ```toml
 [dependencies]
 germ = "0.7.1"
+```
 
-# For Gemtext parsing only, use this instead.
-# germ = { version = "0.7.1", default-features = false, features = ["ast"] }
+```rust
+use germ::convert::{from_string, Target};
+
+fn main() {
+    let html = from_string("# Fish & Chips", &Target::HTML);
+
+    assert_eq!(html, "<h1>Fish &amp; Chips</h1>");
+}
 ```
 
 ### Features
+
+To parse and write Gemtext without extra dependencies, enable only `ast`.
+
+```toml
+[dependencies]
+germ = { version = "0.7.1", default-features = false, features = ["ast"] }
+```
 
 | Feature    | Description                         |
 | ---------- | ----------------------------------- |
@@ -30,15 +44,19 @@ germ = "0.7.1"
 | `macros`   | Gemtext and conversion macros       |
 | `quick`    | Build individual Gemtext lines      |
 
-`convert` and `quick` enable `ast`; `macros` enables `ast` and `convert`.
-
-Requests use CA verification by default. For trust on first use, pass a
-`CertificateStore` to `request_with_tofu`; a `HashMap<(String, u16), Vec<u8>>`
-works as an in-memory store.
+`convert` and `quick` enable `ast`. `macros` enables `convert` and `ast`.
 
 ### Examples
 
-Run any [example](examples/) with `just example <name>`.
+The [HTML example](examples/html.rs) runs offline with `cargo run --example html`.
+Use `just example <name>` for any [example](examples/).
+
+Germ checks server certificates against trusted certificate authorities by default.
+
+The [async](examples/request.rs) and [blocking](examples/request_blocking.rs)
+examples use `request_with_tofu` for a self-signed certificate. They trust
+the first certificate on each run. To detect changes across runs, use a
+persistent `CertificateStore`.
 
 ## License
 
