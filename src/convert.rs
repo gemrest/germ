@@ -1,4 +1,4 @@
-//! Convert Gemtext into many types of markup.
+//! Convert Gemtext to HTML or Markdown.
 
 use crate::ast::Ast;
 
@@ -37,15 +37,15 @@ pub enum Target {
 
 /// Converts a Gemtext AST into another markup format.
 ///
-/// # Example
+/// ```
+/// use germ::{
+///   ast::Ast,
+///   convert::{Target, from_ast},
+/// };
 ///
-/// ```rust
-/// use germ::convert;
+/// let document = Ast::from_string("=> / Home");
 ///
-/// let _ = convert::from_ast(
-///   &germ::ast::Ast::from_string(r#"=> gemini://gem.rest/ GemRest"#),
-///   &convert::Target::HTML,
-/// );
+/// assert_eq!(from_ast(&document, &Target::Markdown), "[Home](/)\n");
 /// ```
 #[must_use]
 pub fn from_ast(source: &Ast, target: &Target) -> String {
@@ -57,14 +57,12 @@ pub fn from_ast(source: &Ast, target: &Target) -> String {
 
 /// Converts raw Gemtext into another markup format.
 ///
-/// # Example
+/// ```
+/// use germ::convert::{Target, from_string};
 ///
-/// ```rust
-/// use germ::convert;
-///
-/// let _ = convert::from_string(
-///   r#"=> gemini://gem.rest/ GemRest"#,
-///   &convert::Target::HTML,
+/// assert_eq!(
+///   from_string("# Fish & Chips", &Target::HTML),
+///   "<h1>Fish &amp; Chips</h1>"
 /// );
 /// ```
 #[must_use]

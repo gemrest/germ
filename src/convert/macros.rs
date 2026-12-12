@@ -11,10 +11,7 @@
 #[macro_export]
 macro_rules! gemini_to_html {
   ($gemini:expr) => {
-    $crate::convert::from_ast(
-      &$crate::gemini_to_ast!($gemini),
-      &$crate::convert::Target::HTML,
-    )
+    $crate::convert::from_string($gemini, &$crate::convert::Target::HTML)
   };
 }
 
@@ -28,9 +25,6 @@ macro_rules! gemini_to_html {
 #[macro_export]
 macro_rules! gemini_to_md {
   ($gemini:expr) => {
-    $crate::convert::from_ast(
-      &$crate::gemini_to_ast!($gemini),
-      &$crate::convert::Target::Markdown,
-    )
+    $crate::convert::from_string($gemini, &$crate::convert::Target::Markdown)
   };
 }
