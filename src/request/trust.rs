@@ -137,6 +137,7 @@ impl ServerCertVerifier for TrustOnFirstUseVerifier {
 
 // Select the provider explicitly so dependents enabling another rustls
 // provider cannot make the process-wide default ambiguous.
+#[allow(deprecated, reason = "Keep the ring backend for Germ 0.7")]
 fn crypto_provider() -> CryptoProvider { ring::default_provider() }
 
 pub enum TrustPolicy<'a> {

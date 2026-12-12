@@ -262,11 +262,18 @@ fn spawn_certificate_server(certificate: CertifiedKey<KeyPair>) -> TlsServer {
   spawn_responding_server(&certificate, Reply::Send(HELLO_RESPONSE))
 }
 
+#[allow(deprecated, reason = "Use the same ring backend as the client")]
+fn server_provider() -> Arc<rustls::crypto::CryptoProvider> {
+  Arc::new(rustls::crypto::ring::default_provider())
+}
+
 fn spawn_responding_server(
   certificate: &CertifiedKey<KeyPair>,
   reply: Reply,
 ) -> TlsServer {
-  let configuration = ServerConfig::builder()
+  let configuration = ServerConfig::builder_with_provider(server_provider())
+    .with_safe_default_protocol_versions()
+    .unwrap()
     .with_no_client_auth()
     .with_single_cert(
       vec![certificate.cert.der().clone()],
@@ -385,12 +392,13 @@ fn tofu_rejects_invalid_handshake_signatures(client: Client) {
       ))
       .unwrap(),
     );
-    let configuration =
-      ServerConfig::builder_with_protocol_versions(&[version])
-        .with_no_client_auth()
-        .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(
-          mismatched_key,
-        )));
+    let configuration = ServerConfig::builder_with_provider(server_provider())
+      .with_protocol_versions(&[version])
+      .unwrap()
+      .with_no_client_auth()
+      .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(
+        mismatched_key,
+      )));
     let (url, _, server) = spawn_configured_server(
       configuration,
       certificate.cert.der().clone(),
