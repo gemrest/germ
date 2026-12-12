@@ -15,7 +15,7 @@ use {
     collections::HashMap,
     io::{self, Read, Write},
     net::TcpListener,
-    sync::Arc,
+    sync::{Arc, mpsc},
     thread::{self, JoinHandle},
     time::Duration,
   },
@@ -27,6 +27,11 @@ const HELLO_RESPONSE: &[u8] = b"20 text/gemini\r\nhello";
 type ServerThread = JoinHandle<io::Result<Vec<u8>>>;
 type TlsServer = (Url, CertificateDer<'static>, ServerThread);
 type MemoryCertificates = HashMap<(String, u16), Vec<u8>>;
+
+enum Reply {
+  Send(&'static [u8]),
+  WaitForDisconnect(mpsc::Sender<()>),
+}
 
 struct SaveRejectingCertificates;
 
@@ -156,6 +161,7 @@ test_scenarios_with_every_client!(
   request_rejects_untrusted_certificate_before_sending_url,
   request_accepts_explicitly_trusted_certificate,
   request_rejects_wrong_hostname,
+  request_preserves_binary_content_at_the_size_limit,
   request_rejects_oversized_response,
   request_times_out_waiting_for_response,
   request_rejects_malformed_header,
@@ -253,13 +259,12 @@ fn spawn_tls_server(certificate_name: &str) -> TlsServer {
 }
 
 fn spawn_certificate_server(certificate: CertifiedKey<KeyPair>) -> TlsServer {
-  spawn_responding_server(&certificate, HELLO_RESPONSE, Duration::ZERO)
+  spawn_responding_server(&certificate, Reply::Send(HELLO_RESPONSE))
 }
 
 fn spawn_responding_server(
   certificate: &CertifiedKey<KeyPair>,
-  response_bytes: &'static [u8],
-  response_delay: Duration,
+  reply: Reply,
 ) -> TlsServer {
   let configuration = ServerConfig::builder()
     .with_no_client_auth()
@@ -269,19 +274,13 @@ fn spawn_responding_server(
     )
     .unwrap();
 
-  spawn_configured_server(
-    configuration,
-    certificate.cert.der().clone(),
-    response_bytes,
-    response_delay,
-  )
+  spawn_configured_server(configuration, certificate.cert.der().clone(), reply)
 }
 
 fn spawn_configured_server(
   configuration: ServerConfig,
   certificate: CertificateDer<'static>,
-  response_bytes: &'static [u8],
-  response_delay: Duration,
+  reply: Reply,
 ) -> TlsServer {
   let listener = TcpListener::bind("127.0.0.1:0").unwrap();
   let url = Url::parse(&format!(
@@ -300,10 +299,17 @@ fn spawn_configured_server(
     let bytes_read = tls.read(&mut request_buffer)?;
 
     if bytes_read > 0 {
-      thread::sleep(response_delay);
-      tls.write_all(response_bytes)?;
-      tls.conn.send_close_notify();
-      tls.flush()?;
+      match reply {
+        Reply::Send(bytes) => {
+          tls.write_all(bytes)?;
+          tls.conn.send_close_notify();
+          tls.flush()?;
+        }
+        Reply::WaitForDisconnect(request_received) => {
+          request_received.send(()).unwrap();
+          tls.read_exact(&mut [0])?;
+        }
+      }
     }
 
     Ok(request_buffer[..bytes_read].to_vec())
@@ -388,8 +394,7 @@ fn tofu_rejects_invalid_handshake_signatures(client: Client) {
     let (url, _, server) = spawn_configured_server(
       configuration,
       certificate.cert.der().clone(),
-      HELLO_RESPONSE,
-      Duration::ZERO,
+      Reply::Send(HELLO_RESPONSE),
     );
     let mut store = MemoryCertificates::default();
     let error = client.request_with_tofu(&url, &mut store).unwrap_err();
@@ -495,6 +500,25 @@ fn request_rejects_wrong_hostname(client: Client) {
   assert_handshake_rejected(server);
 }
 
+fn request_preserves_binary_content_at_the_size_limit(client: Client) {
+  let bytes = b"20 application/octet-stream\r\n\0\xff\r\n";
+  let (url, certificate, server) = spawn_responding_server(
+    &named_certificate("localhost"),
+    Reply::Send(bytes),
+  );
+  let mut options = options_with_certificate(&certificate);
+
+  options.max_response_bytes = bytes.len();
+
+  let response = client.request_with_options(&url, &options).unwrap();
+
+  assert_eq!(response.size(), bytes.len());
+  assert_eq!(response.meta(), "application/octet-stream");
+  assert_eq!(response.content_bytes(), Some(b"\0\xff\r\n".as_slice()));
+  assert_eq!(response.content().as_deref(), Some("\0�\r\n"));
+  assert!(server.join().unwrap().is_ok());
+}
+
 fn request_rejects_oversized_response(client: Client) {
   let (url, certificate, server) = spawn_tls_server("localhost");
   let mut options = options_with_certificate(&certificate);
@@ -512,27 +536,27 @@ fn request_rejects_oversized_response(client: Client) {
 }
 
 fn request_times_out_waiting_for_response(client: Client) {
+  let (received, request_received) = mpsc::channel();
   let (url, certificate, server) = spawn_responding_server(
     &named_certificate("localhost"),
-    HELLO_RESPONSE,
-    Duration::from_millis(200),
+    Reply::WaitForDisconnect(received),
   );
   let mut options = options_with_certificate(&certificate);
 
-  options.timeout = Duration::from_millis(50);
+  options.timeout = Duration::from_millis(500);
 
   let error = client.request_with_options(&url, &options).unwrap_err();
 
   assert!(matches!(error, Error::Timeout), "{error:?}");
   assert_eq!(error.to_string(), "Gemini request timed out");
+  request_received.recv_timeout(Duration::from_secs(1)).unwrap();
   assert!(server.join().is_ok());
 }
 
 fn request_rejects_malformed_header(client: Client) {
   let (url, certificate, server) = spawn_responding_server(
     &named_certificate("localhost"),
-    b"\xc3\xa9 text/gemini\r\nhello",
-    Duration::ZERO,
+    Reply::Send(b"\xc3\xa9 text/gemini\r\nhello"),
   );
   let options = options_with_certificate(&certificate);
   let error = client.request_with_options(&url, &options).unwrap_err();
