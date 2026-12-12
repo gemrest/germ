@@ -51,12 +51,19 @@ fn parse_parameter(parameter: &str, parameters: &mut HashMap<String, String>) {
   parameters.insert(name.to_owned(), value);
 }
 
-/// Structures a Gemini response's MIME type and parameters.
+/// A MIME type and its parameters from a successful Gemini response.
+///
+/// ```
+/// use germ::meta::Meta;
+///
+/// let meta = Meta::from_string(r#"text/gemini; title="one; two""#);
+///
+/// assert_eq!(meta.mime(), "text/gemini");
+/// assert_eq!(meta.parameters()["title"], "one; two");
+/// ```
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Meta {
-  /// The MIME type of a Gemini response.
   mime:       String,
-  /// The parameters of a Gemini response.
   parameters: HashMap<String, String>,
 }
 
@@ -94,27 +101,11 @@ impl Display for Meta {
 
 impl Meta {
   /// Creates an empty `Meta`.
-  ///
-  /// # Example
-  ///
-  /// ```rust
-  /// let meta = germ::meta::Meta::new();
-  /// assert!(meta.parameters().is_empty());
-  /// ```
   #[must_use]
   pub fn new() -> Self { Self::default() }
 
   /// Parses a MIME type and its semicolon-separated parameters. Whitespace
   /// around the MIME type is removed.
-  ///
-  /// # Example
-  ///
-  /// ```rust
-  /// assert_eq!(
-  ///   germ::meta::Meta::from_string("text/gemini; hi=2; hi2=string=2").mime(),
-  ///   "text/gemini",
-  /// );
-  /// ```
   #[must_use]
   pub fn from_string<'a>(meta: impl Into<Cow<'a, str>>) -> Self {
     let meta = meta.into();
@@ -155,59 +146,19 @@ impl Meta {
   }
 
   /// Returns the MIME type.
-  ///
-  /// # Example
-  ///
-  /// ```rust
-  /// assert_eq!(
-  ///   germ::meta::Meta::from_string("text/gemini; hi=2; hi2=string=2").mime(),
-  ///   "text/gemini",
-  /// );
-  /// ```
   #[must_use]
   pub fn mime(&self) -> &str { &self.mime }
 
   /// Returns mutable access to the MIME type.
-  ///
-  /// # Example
-  ///
-  /// ```rust
-  /// let mut meta = germ::meta::Meta::new();
-  ///
-  /// *meta.mime_mut() = "text/gemini".to_string();
-  /// ```
   pub const fn mime_mut(&mut self) -> &mut String { &mut self.mime }
 
   /// Returns the parameters.
-  ///
-  /// # Example
-  ///
-  /// ```rust
-  /// assert_eq!(
-  ///   germ::meta::Meta::from_string("text/gemini; hi=2; hi2=string=2")
-  ///     .parameters()
-  ///     .get("hi2"),
-  ///   Some(&"string=2".to_string()),
-  /// );
-  /// ```
   #[must_use]
   pub const fn parameters(&self) -> &HashMap<String, String> {
     &self.parameters
   }
 
   /// Returns mutable access to the parameters.
-  ///
-  /// # Example
-  ///
-  /// ```rust
-  /// let mut meta = germ::meta::Meta::new();
-  /// let mut parameters = std::collections::HashMap::new();
-  ///
-  /// parameters.insert("hi".to_string(), "2".to_string());
-  /// parameters.insert("hi2".to_string(), "string=2".to_string());
-  ///
-  /// *meta.parameters_mut() = parameters;
-  /// ```
   pub const fn parameters_mut(&mut self) -> &mut HashMap<String, String> {
     &mut self.parameters
   }
