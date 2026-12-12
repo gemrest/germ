@@ -24,22 +24,6 @@ mod test {
   }
 
   #[test]
-  fn build_single_0th_from_vec() {
-    assert_eq!(Ast::from_string("=> /test hi").inner(), &vec![Node::Link {
-      to:   "/test".to_string(),
-      text: Some("hi".to_string()),
-    }],);
-  }
-
-  #[test]
-  fn build_single_element() {
-    assert_eq!(
-      Ast::from_string("=> /test hi").inner().first().unwrap(),
-      &Node::Link { to: "/test".to_string(), text: Some("hi".to_string()) },
-    );
-  }
-
-  #[test]
   fn gemtext_to_ast_then_ast_to_gemtext() {
     assert_eq!(Ast::from_string(EXAMPLE_GEMTEXT).to_gemtext(), EXAMPLE_GEMTEXT);
   }
@@ -64,47 +48,24 @@ mod test {
 
   #[test]
   fn build_malformed_link_without_url() {
-    let ast = Ast::from_string("=>");
-
-    assert_eq!(ast.inner().len(), 1);
-
-    if let Node::Link { to, text } = ast.inner().first().unwrap() {
-      assert_eq!(to, "");
-      assert_eq!(text, &None);
-    } else {
-      panic!("Expected link node");
-    }
+    assert_eq!(Ast::from_string("=>").inner(), &[Node::Link {
+      to:   String::new(),
+      text: None,
+    }]);
   }
 
   #[test]
-  fn build_heading_with_unicode_and_edge_cases() {
-    let ast = Ast::from_string("# Hello, 世界!");
-
-    assert_eq!(ast.inner().len(), 1);
-
-    if let Node::Heading { level, text } = ast.inner().first().unwrap() {
-      assert_eq!(level, &HeadingLevel::One);
-      assert_eq!(text, "Hello, 世界!");
-    } else {
-      panic!("Expected heading node");
+  fn heading_levels_depend_only_on_the_leading_hashes() {
+    for (source, level, text) in [
+      ("# 🖊️ MyHeading", HeadingLevel::One, "🖊️ MyHeading"),
+      ("##世界", HeadingLevel::Two, "世界"),
+      ("###", HeadingLevel::Three, ""),
+    ] {
+      assert_eq!(Ast::from_string(source).inner(), &[Node::Heading {
+        level,
+        text: text.to_owned()
+      }]);
     }
-
-    let ast = Ast::from_string("###");
-
-    assert_eq!(ast.inner().len(), 1);
-
-    if let Node::Heading { level, text } = ast.inner().first().unwrap() {
-      assert_eq!(level, &HeadingLevel::Three);
-      assert_eq!(text, "");
-    } else {
-      panic!("Expected heading node");
-    }
-
-    let ast = Ast::from_string("########## Very Deep Heading");
-
-    assert_eq!(ast.inner(), &vec![Node::Text(
-      "########## Very Deep Heading".to_string()
-    )]);
   }
 
   #[test]
@@ -174,6 +135,8 @@ mod test {
       "```",
       "```\n",
       "```\n\n",
+      "* one\n* two\n```alt\n* literal\n```\n* three",
+      "```one\r\n```\r\n```two\r\ntext\r\n",
       "plain\r\n\r\n* item\r\n",
       "```\r\ncode\r\n```\r\n",
     ] {

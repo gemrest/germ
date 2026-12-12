@@ -1,93 +1,31 @@
-/// A Gemtext AST node.
-///
-/// Each Gemtext line is a `Node`, and some lines can even be grouped together,
-/// such as the `Node::List` `Node`!
-///
-/// # Gemtext Resources
-///
-/// - [Gemtext Documentation](https://geminiprotocol.net/docs/gemtext.gmi)
-/// - [Gemtext Cheatsheet](https://geminiprotocol.net/docs/cheatsheet.gmi)
-/// - [Gemtext Specification](https://geminiprotocol.net/docs/gemtext-specification.gmi)
+/// A Gemtext line, a run of list items, or a preformatted block.
 #[derive(Debug, PartialEq, Clone, Eq)]
 pub enum Node {
-  /// A text line
-  ///
-  /// # Example
-  ///
-  /// ```gemini
-  /// This is a text line
-  /// ```
+  /// A plain text line.
   Text(String),
-  /// A link line
-  ///
-  /// # Examples
-  ///
-  /// ```gemini
-  /// => /this-is-the-to This is the text
-  ///
-  /// => gemini://to.somewhere.link
-  /// ```
+  /// A link, such as `=> / Home`.
   Link {
-    /// The location that a link line is pointing to
+    /// An absolute or relative URL.
     to:   String,
-    /// The text a link line *may* have
+    /// The optional label following the URL.
     text: Option<String>,
   },
-  /// A heading line
-  ///
-  /// # Examples
-  ///
-  /// ```gemini
-  /// # This is a heading
-  ///
-  /// ## This is a sub-heading
-  ///
-  /// ### This is a sub-sub-heading
-  /// ```
+  /// A heading beginning with one to three hashes.
   Heading {
-    /// The level of a heading
+    /// The number of leading hashes.
     level: HeadingLevel,
-    /// The text of a heading
+    /// The heading without its marker.
     text:  String,
   },
-  /// A collection of sequential list item lines
-  ///
-  /// # Examples
-  ///
-  /// ```gemini
-  /// * These are
-  /// * sequential list
-  /// * items.
-  /// ```
+  /// Consecutive `* ` lines without their markers.
   List(Vec<String>),
-  /// A blockquote line
-  ///
-  /// # Examples
-  ///
-  /// ```gemini
-  /// > This is a blockquote line
-  ///
-  /// > This is also a blockquote line
-  /// ```
+  /// A quote without its leading `>` marker.
   Blockquote(String),
-  /// A preformatted block
-  ///
-  /// # Examples
-  ///
-  /// Try to ignore the leading backslash in-front of the triple backticks,
-  /// they are there to not confuse the Markdown engine.
-  ///
-  /// ```gemini
-  /// \```This is the alt-text
-  /// This is the preformatted block
-  ///
-  /// This is the rest of the preformatted block
-  /// \```
-  /// ```
+  /// A block delimited by lines beginning with three backticks.
   PreformattedText {
-    /// The alt-text on a preformatted block's opening line, if any
+    /// The text after the opening backticks, if present.
     alt_text: Option<String>,
-    /// The lines between a preformatted block's opening and closing lines
+    /// The literal content, including line endings.
     text:     String,
   },
   /// An empty line.
@@ -116,9 +54,77 @@ impl HeadingLevel {
 }
 
 impl Node {
-  /// Convert a single [`Node`] of any node type to a Gemtext [`String`]
+  /// Serialises this node as Gemtext, using LF between lines.
   #[must_use]
   pub fn to_gemtext(&self) -> String {
-    super::Ast::from_nodes(vec![self.to_owned()]).to_gemtext()
+    let mut gemtext = String::new();
+
+    self.push_gemtext(&mut gemtext, "\n", false);
+
+    gemtext
+  }
+
+  pub(super) fn push_gemtext(
+    &self,
+    gemtext: &mut String,
+    line_ending: &str,
+    unclosed: bool,
+  ) {
+    match self {
+      Self::Text(text) => gemtext.push_str(text),
+
+      Self::Link { to, text } => {
+        push_marked_line(gemtext, "=>", to);
+
+        if let Some(text) = text {
+          gemtext.push(' ');
+          gemtext.push_str(text);
+        }
+      }
+
+      Self::Heading { level, text } =>
+        push_marked_line(gemtext, level.marker(), text),
+
+      Self::List(items) =>
+        for (item_index, item) in items.iter().enumerate() {
+          if item_index > 0 {
+            gemtext.push_str(line_ending);
+          }
+
+          gemtext.push_str("* ");
+          gemtext.push_str(item);
+        },
+
+      Self::Blockquote(text) => push_marked_line(gemtext, ">", text),
+
+      Self::PreformattedText { alt_text, text } => {
+        gemtext.push_str("```");
+        gemtext.push_str(alt_text.as_deref().unwrap_or_default());
+
+        if !unclosed || !text.is_empty() {
+          gemtext.push_str(line_ending);
+          gemtext.push_str(text);
+        }
+
+        if !unclosed {
+          if !text.is_empty() && !text.ends_with('\n') {
+            gemtext.push_str(line_ending);
+          }
+
+          gemtext.push_str("```");
+        }
+      }
+
+      Self::Whitespace => {}
+    }
+  }
+}
+
+fn push_marked_line(gemtext: &mut String, marker: &str, text: &str) {
+  gemtext.push_str(marker);
+
+  if !text.is_empty() {
+    gemtext.push(' ');
+    gemtext.push_str(text);
   }
 }
