@@ -61,21 +61,10 @@ fn normalize_timeout(error: io::Error) -> io::Error {
   }
 }
 
-/// Make a request to a Gemini server. The `url` **should** be prefixed with a
-/// scheme (e.g. "gemini://").
+/// Requests a Gemini URL using the default certificate authorities.
 ///
-/// # Example
-///
-/// ```rust,no_run
-/// fn main() -> anyhow::Result<()> {
-///   let url = url::Url::parse("gemini://fuwn.me")?;
-///   let response = germ::request::blocking::request(&url)?;
-///
-///   println!("{response:?}");
-///
-///   Ok(())
-/// }
-/// ```
+/// For self-signed capsules, see [`request_with_roots`] and
+/// [`request_with_tofu`].
 ///
 /// # Errors
 ///
@@ -127,18 +116,10 @@ pub fn request_with_options(
   )
 }
 
-/// Makes a request using a caller-owned trust-on-first-use certificate store.
+/// Requests a Gemini URL with trust on first use.
 ///
-/// The first certificate is saved after TLS signature verification and before
-/// the request URL is sent.
-/// Later requests require the same certificate. An expired certificate may be
-/// replaced; an unexpected change before expiry returns an error. The store
-/// must persist the certificate for this policy to work across process runs.
-/// TOFU uses the timeout and response size limits in `options` and ignores
-/// `options.root_certificates`.
-/// TOFU accepts well-formed certificates regardless of their names, validity
-/// dates, or CA flags, and verifies TLS handshake signatures. A stored
-/// certificate's expiry date determines when its pin may be replaced.
+/// The [`CertificateStore`] checks or records the certificate before the URL
+/// is sent. The timeout and size limit apply. The configured roots are ignored.
 ///
 /// # Errors
 ///
@@ -206,14 +187,10 @@ fn request_before_deadline(
 
   connection.complete_io(&mut stream)?;
 
-  let accepted = trust.check_certificate(
-    target.hostname,
-    target.port,
-    connection.peer_certificates().and_then(|chain| chain.first()),
-  )?;
+  let request_line = target.verified_request_line(&mut trust, &connection)?;
   let mut tls = rustls::Stream::new(&mut connection, &mut stream);
 
-  tls.write_all(target.request_line(accepted))?;
+  tls.write_all(request_line)?;
 
   let mut response_bytes = Vec::new();
 

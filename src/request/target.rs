@@ -1,5 +1,5 @@
 use {
-  super::{Error, trust::CertificateAccepted},
+  super::{Error, TrustPolicy},
   rustls::pki_types::ServerName,
 };
 
@@ -29,8 +29,17 @@ impl<'url> RequestTarget<'url> {
     })
   }
 
-  pub fn request_line(&self, _accepted: CertificateAccepted) -> &[u8] {
-    self.request_line.as_bytes()
+  pub fn verified_request_line(
+    &self,
+    trust: &mut TrustPolicy<'_>,
+    connection: &rustls::ClientConnection,
+  ) -> Result<&[u8], Error> {
+    let certificate =
+      connection.peer_certificates().and_then(|chain| chain.first());
+
+    trust.check_certificate(self.hostname, self.port, certificate)?;
+
+    Ok(self.request_line.as_bytes())
   }
 }
 

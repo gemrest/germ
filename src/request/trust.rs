@@ -15,6 +15,10 @@ use {
 
 /// Stores exact server certificates by hostname and port across requests.
 ///
+/// Trust on first use verifies the TLS handshake signature and accepts a
+/// well-formed first certificate regardless of name, dates, or CA flags.
+/// A different certificate is rejected until the stored one expires.
+///
 /// Implementations should persist updates before returning from `save` and
 /// coordinate concurrent writers to avoid silently replacing a changed pin.
 /// Store methods run synchronously, including during async requests.
@@ -135,8 +139,6 @@ impl ServerCertVerifier for TrustOnFirstUseVerifier {
 // provider cannot make the process-wide default ambiguous.
 fn crypto_provider() -> CryptoProvider { ring::default_provider() }
 
-pub struct CertificateAccepted(());
-
 pub enum TrustPolicy<'a> {
   CertificateAuthorities(&'a RootCertStore),
   TrustOnFirstUse(&'a mut dyn CertificateStore),
@@ -165,12 +167,11 @@ impl TrustPolicy<'_> {
     hostname: &str,
     port: u16,
     certificate: Option<&CertificateDer<'_>>,
-  ) -> Result<CertificateAccepted, Error> {
+  ) -> Result<(), Error> {
     match self {
-      Self::CertificateAuthorities(_) => Ok(CertificateAccepted(())),
+      Self::CertificateAuthorities(_) => Ok(()),
       Self::TrustOnFirstUse(store) =>
-        check_tofu(&mut **store, hostname, port, certificate)
-          .map(|()| CertificateAccepted(())),
+        check_tofu(&mut **store, hostname, port, certificate),
     }
   }
 }

@@ -7,23 +7,10 @@ use {
   tokio::io::{AsyncReadExt, AsyncWriteExt},
 };
 
-/// Make a request to a Gemini server.
+/// Requests a Gemini URL using the default certificate authorities.
 ///
-/// The `url` **should** be prefixed with a scheme (e.g. "gemini://").
-///
-/// # Example
-///
-/// ```rust,no_run
-/// #[tokio::main]
-/// async fn main() -> anyhow::Result<()> {
-///   let url = url::Url::parse("gemini://fuwn.me")?;
-///   let response = germ::request::request(&url).await?;
-///
-///   println!("{response:?}");
-///
-///   Ok(())
-/// }
-/// ```
+/// For self-signed capsules, see [`request_with_roots`] and
+/// [`request_with_tofu`].
 ///
 /// # Errors
 ///
@@ -75,18 +62,10 @@ pub async fn request_with_options(
   .await
 }
 
-/// Makes a request using a caller-owned trust-on-first-use certificate store.
+/// Requests a Gemini URL with trust on first use.
 ///
-/// The first certificate is saved after TLS signature verification and before
-/// the request URL is sent.
-/// Later requests require the same certificate. An expired certificate may be
-/// replaced; an unexpected change before expiry returns an error. The store
-/// must persist the certificate for this policy to work across process runs.
-/// TOFU uses the timeout and response size limits in `options` and ignores
-/// `options.root_certificates`.
-/// TOFU accepts well-formed certificates regardless of their names, validity
-/// dates, or CA flags, and verifies TLS handshake signatures. A stored
-/// certificate's expiry date determines when its pin may be replaced.
+/// The [`CertificateStore`] checks or records the certificate before the URL
+/// is sent. The timeout and size limit apply. The configured roots are ignored.
 ///
 /// # Errors
 ///
@@ -114,14 +93,10 @@ async fn request_with_trust(
     let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
     let mut tls = connector.connect(target.server_name.clone(), stream).await?;
     let cipher_suite = tls.get_ref().1.negotiated_cipher_suite();
+    let request_line =
+      target.verified_request_line(&mut trust, tls.get_ref().1)?;
 
-    let accepted = trust.check_certificate(
-      target.hostname,
-      target.port,
-      tls.get_ref().1.peer_certificates().and_then(|chain| chain.first()),
-    )?;
-
-    tls.write_all(target.request_line(accepted)).await?;
+    tls.write_all(request_line).await?;
 
     let mut response_bytes = Vec::new();
 
