@@ -1,15 +1,18 @@
-//! This example demonstrates Germ's capabilities for performing a blocking
-//! request to a Gemini capsule.
+use {
+  germ::request::{RequestOptions, blocking},
+  std::collections::HashMap,
+};
 
 fn main() -> anyhow::Result<()> {
-  let url = url::Url::parse("gemini://fuwn.me")?;
-  let response = germ::request::blocking::request(&url)?;
+  let url = url::Url::parse("gemini://fuwn.net/")?;
+  let mut certificates = HashMap::new();
+  let response = blocking::request_with_tofu(
+    &url,
+    &mut certificates,
+    &RequestOptions::default(),
+  )?;
 
-  println!("{:?}", response.status());
-  println!("{}", response.meta());
-  println!("{:?}", response.content());
-  println!("{:?}", response.size());
-  println!("{:?}", response.suite());
+  println!("{:?} {:?}", response.status(), response.meta());
 
   Ok(())
 }

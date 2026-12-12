@@ -1,16 +1,20 @@
-//! This example demonstrates Germ's capabilities for performing a non-blocking
-//! request to a Gemini capsule.
+use {
+  germ::request::{RequestOptions, non_blocking},
+  std::collections::HashMap,
+};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-  let url = url::Url::parse("gemini://fuwn.me")?;
-  let response = germ::request::request(&url).await?;
+  let url = url::Url::parse("gemini://fuwn.net/")?;
+  let mut certificates = HashMap::new();
+  let response = non_blocking::request_with_tofu(
+    &url,
+    &mut certificates,
+    &RequestOptions::default(),
+  )
+  .await?;
 
-  println!("{:?}", response.status());
-  println!("{}", response.meta());
-  println!("{:?}", response.content());
-  println!("{:?}", response.size());
-  println!("{:?}", response.suite());
+  println!("{:?} {:?}", response.status(), response.meta());
 
   Ok(())
 }
