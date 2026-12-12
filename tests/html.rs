@@ -273,7 +273,12 @@ fn trims_one_preformatted_newline_before_escaping_and_separates_list_items() {
 
   impl Renderer for NewlineFormatting {
     fn format_preformatted(&mut self, text: &str, html: &mut String) {
-      ().format_preformatted(text.strip_suffix('\n').unwrap_or(text), html);
+      let content = text
+        .strip_suffix("\r\n")
+        .or_else(|| text.strip_suffix('\n'))
+        .unwrap_or(text);
+
+      ().format_preformatted(content, html);
     }
 
     fn list_item_separator(&self) -> &'static str { "\n" }
@@ -301,7 +306,7 @@ fn trims_one_preformatted_newline_before_escaping_and_separates_list_items() {
     concat!(
       "<ul><li>One</li>\n<li>Two</li></ul>",
       "<pre>&lt;&amp;&gt;&quot;&#39;\n</pre><pre>no newline</pre><pre></pre>",
-      "<pre>&lt;code&gt;\r</pre>",
+      "<pre>&lt;code&gt;</pre>",
     ),
   );
 }

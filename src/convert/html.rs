@@ -19,7 +19,7 @@ use {
 pub trait Renderer {
   /// Appends text or inline HTML inside a standard element.
   ///
-  /// Called for text, headings, each list item, blockquotes and link labels,
+  /// Called for text, headings, each list item, blockquotes, and link labels,
   /// including labels of unsafe links and targets used as missing labels.
   /// The default escapes HTML special characters.
   fn format_text(&mut self, text: &str, html: &mut String) {
@@ -28,26 +28,9 @@ pub trait Renderer {
 
   /// Appends content inside a standard `<pre>` element.
   ///
-  /// The default escapes the entire text without removing any newlines. A
-  /// caller can remove one trailing newline before delegating to the unit
-  /// type's default implementation:
-  ///
-  /// ```rust
-  /// use germ::convert::html::{self, Renderer};
-  ///
-  /// struct TrimPreformatted;
-  ///
-  /// impl Renderer for TrimPreformatted {
-  ///   fn format_preformatted(&mut self, text: &str, html: &mut String) {
-  ///     ().format_preformatted(text.strip_suffix('\n').unwrap_or(text), html);
-  ///   }
-  /// }
-  ///
-  /// assert_eq!(
-  ///   html::from_string("```\n<&>\n```", &mut TrimPreformatted),
-  ///   "<pre>&lt;&amp;&gt;</pre>",
-  /// );
-  /// ```
+  /// The default escapes the text and preserves its line endings.
+  /// To customise the text and keep escaping, pass the edited text to
+  /// `().format_preformatted(text, html)`.
   fn format_preformatted(&mut self, text: &str, html: &mut String) {
     push_escaped(html, text);
   }
