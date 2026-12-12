@@ -544,12 +544,15 @@ fn request_rejects_oversized_response(client: Client) {
 }
 
 fn request_times_out_waiting_for_response(client: Client) {
+  let loopback = "127.0.0.1";
   let (received, request_received) = mpsc::channel();
-  let (url, certificate, server) = spawn_responding_server(
-    &named_certificate("localhost"),
+  let (mut url, certificate, server) = spawn_responding_server(
+    &named_certificate(loopback),
     Reply::WaitForDisconnect(received),
   );
   let mut options = options_with_certificate(&certificate);
+
+  url.set_host(Some(loopback)).unwrap();
 
   options.timeout = Duration::from_millis(500);
 
